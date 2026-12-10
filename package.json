@@ -6,10 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
+    "dotenv": "^18.0.10",
+    "mongodb": "^7.10.0",
+    "mysql2": "^3.26.1",
+    "neo4j-driver": "^6.3.2",
     "next": "16.5.1",
+    "node-sql-parser": "^5.4.0",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -21,7 +30,8 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@11.0.4"
 }
