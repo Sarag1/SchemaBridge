@@ -17,7 +17,7 @@ además consultas equivalentes con resultados reales en cada paradigma.
 
 ```bash
 # 1. Clonar e instalar dependencias
-git clone https://github.com/DiegoMendozaMEG/SchemaBridge.git
+git clone https://github.com/Sarag1/SchemaBridge.git
 cd SchemaBridge
 pnpm install
 
