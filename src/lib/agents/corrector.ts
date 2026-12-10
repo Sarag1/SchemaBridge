@@ -51,10 +51,9 @@ export async function correctScript(
   if (hint) log(`[Fase 1] Static check flagged: ${hint}`);
   else log("[Fase 1] Static check passed for every statement.");
 
-  let { ok, error } = await validateInDocker(originalSql, dialect);
+  const { ok, error } = await validateInDocker(originalSql, dialect);
   const firstError = error ?? undefined;
-  if (ok) {
-    log(`[Fase 1] Script is valid in the ${dialect.toUpperCase()} Docker engine.`);
+  if (ok) {    log(`[Fase 1] Script is valid in the ${dialect.toUpperCase()} Docker engine.`);
     return { sql: originalSql.trim(), wasCorrected: false, staticHint: hint, attempts: 0, firstError };
   }
 
@@ -79,7 +78,7 @@ SQL script:
 ${currentSql}
 \`\`\``;
 
-    const candidate = extractCodeBlock(await generateText(ai, prompt));
+    const candidate = extractCodeBlock(await generateText(ai, prompt, { phaseTag: "[Fase 1]", log }));
 
     const dockerResult = await validateInDocker(candidate, dialect);
     if (dockerResult.ok) {

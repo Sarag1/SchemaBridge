@@ -183,7 +183,7 @@ export default function Home() {
             className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-border-soft hover:text-ink disabled:cursor-not-allowed disabled:bg-border-soft disabled:text-muted"
           >
             {running ? (
-              <span className="inline-flex items-center gap-2 text-ink">
+              <span className="inline-flex items-center gap-2">
                 <ProgressRing completed={phase} total={PHASES.length} status="running" />
                 <span aria-hidden className="font-mono text-xs tabular-nums">
                   {phase}/{PHASES.length}

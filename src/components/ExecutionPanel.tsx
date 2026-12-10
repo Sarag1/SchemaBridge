@@ -21,12 +21,16 @@ type StepState = "pending" | "active" | "done" | "failed";
 
 export function ExecutionPanel({ logs, phase, running, failed, summaries }: ExecutionPanelProps) {
   const activeStep = Math.min(phase, PHASES.length - 1);
-  const [openStep, setOpenStep] = useState<number | null>(null);
-  const activeRef = useRef<HTMLDivElement>(null);
+  const [manualStep, setManualStep] = useState<number | null>(null);
+  const [autoFollow, setAutoFollow] = useState(true);
 
-  useEffect(() => {
-    if (running) setOpenStep(activeStep);
-  }, [activeStep, running]);
+  const openStep = running
+    ? autoFollow
+      ? activeStep
+      : manualStep
+    : failed && manualStep === null
+      ? activeStep
+      : manualStep;
 
   return (
     <section aria-label="Ejecución paso a paso" className="flex flex-col gap-2">
@@ -42,7 +46,7 @@ export function ExecutionPanel({ logs, phase, running, failed, summaries }: Exec
         const lines = stepLogs(logs, index);
         const duration =
           lines.length > 0 ? formatDuration(lines[lines.length - 1].at - lines[0].at) : null;
-        const expanded = running ? openStep === index : openStep === index;
+        const expanded = openStep === index;
 
         return (
           <StepRow
@@ -54,8 +58,10 @@ export function ExecutionPanel({ logs, phase, running, failed, summaries }: Exec
             lines={lines}
             summary={summaries[index]}
             expanded={expanded}
-            onToggle={() => setOpenStep(expanded ? null : index)}
-            onActiveRef={index === activeStep && running ? activeRef : undefined}
+            onToggle={() => {
+              setAutoFollow(false);
+              setManualStep(expanded ? null : index);
+            }}
           />
         );
       })}
@@ -72,7 +78,6 @@ function StepRow({
   summary,
   expanded,
   onToggle,
-  onActiveRef,
 }: {
   index: number;
   name: string;
@@ -82,7 +87,6 @@ function StepRow({
   summary?: StepSummary;
   expanded: boolean;
   onToggle: () => void;
-  onActiveRef?: React.RefObject<HTMLDivElement | null>;
 }) {
   const streamEndRef = useRef<HTMLDivElement>(null);
 
@@ -99,7 +103,6 @@ function StepRow({
 
   return (
     <div
-      ref={state === "active" ? onActiveRef : undefined}
       className={[
         "rounded-xl border transition-colors",
         state === "active" ? "border-ink" : "border-hairline",
@@ -226,7 +229,7 @@ export function ProgressRing({
       aria-hidden
       className={[
         "h-5 w-5 shrink-0",
-        status === "failed" ? "text-red-400" : "animate-spin text-ink motion-reduce:animate-none",
+        status === "failed" ? "text-red-400" : "animate-spin motion-reduce:animate-none",
       ].join(" ")}
     >
       <circle cx="10" cy="10" r="8" stroke="currentColor" strokeOpacity="0.25" />

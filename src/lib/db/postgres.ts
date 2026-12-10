@@ -1,6 +1,6 @@
 import { Client } from "pg";
 import { SQL_CONFIG } from "@/lib/detection/patterns";
-import type { Dialect, QueryResult, RoutineInfo, SchemaInfo, SqlValue, TableInfo } from "@/types/pipeline";
+import type { QueryResult, SchemaInfo, SqlValue } from "@/types/pipeline";
 
 function connect(database?: string): Client {
   const cfg = SQL_CONFIG.postgres;
