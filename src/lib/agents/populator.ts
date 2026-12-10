@@ -48,7 +48,10 @@ ${JSON.stringify(schema, null, 2)}
 
 ${lastError ? `Previous error (fix it): ${lastError}` : ""}`;
 
-    const sql = extractCodeBlock(await generateText(ai, prompt), "sql");
+    const sql = extractCodeBlock(
+      await generateText(ai, prompt, { phaseTag: "[Fase 3]", log }),
+      "sql",
+    );
     try {
       const statements = splitStatements(sql, dialect);
       if (dialect === "postgres") await executePostgres(statements);

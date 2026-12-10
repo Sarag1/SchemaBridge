@@ -48,7 +48,7 @@ ${JSON.stringify(sqlQueries, null, 2)}
 
 ${lastError ? `Previous Cypher error (fix it): ${lastError}` : ""}`;
 
-    const plan = await generateJson<Neo4jPlan>(ai, prompt);
+    const plan = await generateJson<Neo4jPlan>(ai, prompt, { phaseTag: "[Fase 6] Neo4j", log });
 
     try {
       const queries: EquivalentQuery[] = [];

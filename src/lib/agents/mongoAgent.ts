@@ -40,7 +40,7 @@ ${JSON.stringify(data, null, 2)}
 SQL queries to translate:
 ${JSON.stringify(sqlQueries, null, 2)}`;
 
-  const plan = await generateJson<MongoPlan>(ai, prompt);
+  const plan = await generateJson<MongoPlan>(ai, prompt, { phaseTag: "[Fase 4] MongoDB", log });
 
   const collectionCounts: Record<string, number> = {};
   await withMongo(async (db) => {

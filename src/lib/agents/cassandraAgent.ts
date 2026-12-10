@@ -50,7 +50,7 @@ ${JSON.stringify(sqlQueries, null, 2)}
 
 ${lastError ? `Previous cqlsh error (fix it): ${lastError}` : ""}`;
 
-    const plan = await generateJson<CassandraPlan>(ai, prompt);
+    const plan = await generateJson<CassandraPlan>(ai, prompt, { phaseTag: "[Fase 5] Cassandra", log });
 
     const loadScript = [
       `DROP KEYSPACE IF EXISTS ${CASSANDRA_KEYSPACE};`,

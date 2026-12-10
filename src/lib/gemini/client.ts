@@ -6,6 +6,21 @@ import type { Dialect } from "@/types/pipeline";
 
 export type LogFn = (message: string) => void;
 
+/** Escalating backoff for transient Gemini errors (service under demand, rate limits). */
+const GEMINI_RETRY_DELAYS_MS = [2_000, 6_000, 12_000];
+
+export function isTransientGeminiError(message: string): boolean {
+  return /503|UNAVAILABLE|high demand|overloaded|429|RESOURCE_EXHAUSTED|500|INTERNAL\b|502|BAD_GATEWAY|ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(
+    message,
+  );
+}
+
+function shortError(message: string): string {
+  const code = /\b(\d{3})\b/.exec(message)?.[1];
+  const status = /\b(UNAVAILABLE|RESOURCE_EXHAUSTED|BAD_GATEWAY)\b/.exec(message)?.[1];
+  return code ?? status ?? "error transitorio";
+}
+
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -14,17 +29,48 @@ export function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({ apiKey });
 }
 
-export async function generateText(ai: GoogleGenAI, prompt: string, json = false): Promise<string> {
-  const response = await ai.models.generateContent({
-    model: GEMINI_MODEL,
-    contents: prompt,
-    config: json ? { responseMimeType: "application/json" } : undefined,
-  });
-  return response.text ?? "";
+export interface GenerateOptions {
+  json?: boolean;
+  phaseTag?: string;
+  log?: LogFn;
 }
 
-export async function generateJson<T>(ai: GoogleGenAI, prompt: string): Promise<T> {
-  const text = await generateText(ai, prompt, true);
+export async function generateText(
+  ai: GoogleGenAI,
+  prompt: string,
+  opts: GenerateOptions = {},
+): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= GEMINI_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const response = await ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents: prompt,
+        config: opts.json ? { responseMimeType: "application/json" } : undefined,
+      });
+      return response.text ?? "";
+    } catch (err) {
+      lastError = err;
+      const message = String((err as Error)?.message ?? err);
+      if (attempt === GEMINI_RETRY_DELAYS_MS.length || !isTransientGeminiError(message)) {
+        throw err;
+      }
+      const delay = GEMINI_RETRY_DELAYS_MS[attempt];
+      opts.log?.(
+        `${opts.phaseTag ?? ""} Gemini saturado (${shortError(message)}); reintento en ${Math.round(delay / 1000)} s — intento ${attempt + 1} de ${GEMINI_RETRY_DELAYS_MS.length}`.trim(),
+      );
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  throw lastError;
+}
+
+export async function generateJson<T>(
+  ai: GoogleGenAI,
+  prompt: string,
+  opts: GenerateOptions = {},
+): Promise<T> {
+  const text = await generateText(ai, prompt, { ...opts, json: true });
   const { extractJson } = await import("@/lib/gemini/extract");
   return extractJson<T>(text);
 }
