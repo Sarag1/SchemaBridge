@@ -113,7 +113,7 @@ export async function runPipeline(
       label: name,
       value: `${count} docs`,
     })),
-    note: mongodb.justification ? truncate(mongodb.justification) : undefined,
+    note: mongodb.justification || undefined,
   });
 
   const cassandra = await migrateToCassandra(ai, schema, data, queryTexts, log);
@@ -121,7 +121,7 @@ export async function runPipeline(
   onStep?.(5, {
     headline: `${cassandra.tables.length} tablas CQL en el keyspace migracion_poliglota`,
     items: [{ label: "Consultas CQL", value: `${cassandra.queries.length}` }],
-    note: cassandra.justification ? truncate(cassandra.justification) : undefined,
+    note: cassandra.justification || undefined,
   });
 
   const neo4j = await migrateToNeo4j(ai, schema, data, queryTexts, log);
@@ -133,7 +133,7 @@ export async function runPipeline(
       { label: "Relaciones", value: `${neo4j.relationships}` },
       { label: "Consultas Cypher", value: `${neo4j.queries.length}` },
     ],
-    note: neo4j.justification ? truncate(neo4j.justification) : undefined,
+    note: neo4j.justification || undefined,
   });
 
   log("=== PIPELINE POLÍGLOTA COMPLETADO CON ÉXITO ===");

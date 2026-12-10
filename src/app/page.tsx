@@ -152,7 +152,10 @@ export default function Home() {
 
       <section
         aria-label="Configuración y ejecución"
-        className="flex min-h-[3.5rem] flex-wrap items-center gap-4 border-t border-hairline pt-5"
+        className={[
+          "flex min-h-[3.5rem] flex-wrap items-center gap-4 border-t border-hairline pt-5",
+          running ? "sticky top-0 z-10 bg-white/90 backdrop-blur" : "",
+        ].join(" ")}
       >
         <div className="flex items-center gap-2">
           <label htmlFor="records" className="text-sm font-medium text-ink">
@@ -181,11 +184,11 @@ export default function Home() {
             disabled={!canRun}
             aria-busy={running}
             className={[
-              "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+              "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium transition-colors",
               done
-                ? "border border-hairline bg-white text-ink hover:bg-surface-soft"
-                : "bg-ink text-white hover:bg-border-soft hover:text-ink",
-              "disabled:bg-border-soft disabled:text-muted",
+                ? "border border-hairline bg-white text-ink hover:bg-surface-soft disabled:opacity-50"
+                : "bg-ink text-white hover:bg-border-soft hover:text-ink disabled:opacity-100 disabled:hover:bg-ink disabled:hover:text-white",
+              "disabled:cursor-not-allowed",
             ].join(" ")}
           >
             {running ? (
@@ -242,35 +245,66 @@ export default function Home() {
       {started && (
         <section aria-label="Ejecución" className="flex flex-col gap-2">
           {done ? (
-            <details className="group rounded-2xl border border-hairline bg-white">
-              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-mint" />
-                <span className="text-sm font-medium text-ink">Pipeline completado · 7/7</span>
-                {totalDuration && (
-                  <span className="font-mono text-xs tabular-nums text-muted">{totalDuration}</span>
-                )}
-                <span className="ml-auto text-xs text-muted group-open:text-ink">
-                  Ver log completo
-                </span>
-                <span
-                  aria-hidden
-                  className="text-muted-light transition-transform duration-200 motion-reduce:transition-none group-open:rotate-180"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    className="h-3.5 w-3.5"
+            <div className="flex flex-col gap-2">
+              <details className="group rounded-2xl border border-hairline bg-white">
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-mint" />
+                  <span className="text-sm font-medium text-ink">Pipeline completado · 7/7</span>
+                  {totalDuration && (
+                    <span className="font-mono text-xs tabular-nums text-muted">{totalDuration}</span>
+                  )}
+                  <span className="ml-auto text-xs text-muted group-open:text-ink">
+                    Ver log completo
+                  </span>
+                  <span
+                    aria-hidden
+                    className="text-muted-light transition-transform duration-200 motion-reduce:transition-none group-open:rotate-180"
                   >
-                    <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </summary>
-              <div className="px-4 pb-4">
-                <Console logs={logs.map((l) => l.msg)} state="done" />
-              </div>
-            </details>
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      className="h-3.5 w-3.5"
+                    >
+                      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                </summary>
+                <div className="px-4 pb-4">
+                  <Console logs={logs.map((l) => l.msg)} state="done" />
+                </div>
+              </details>
+              <details className="group rounded-2xl border border-hairline bg-white">
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                  <span className="text-sm text-ink">Detalle por paso</span>
+                  <span className="text-xs text-muted">duraciones y datos de cada agente</span>
+                  <span
+                    aria-hidden
+                    className="ml-auto text-muted-light transition-transform duration-200 motion-reduce:transition-none group-open:rotate-180"
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      className="h-3.5 w-3.5"
+                    >
+                      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                </summary>
+                <div className="px-4 pb-4">
+                  <ExecutionPanel
+                    logs={logs}
+                    phase={phase}
+                    running={false}
+                    failed={false}
+                    summaries={stepSummaries}
+                  />
+                </div>
+              </details>
+            </div>
           ) : (
             <>
               {failed && (

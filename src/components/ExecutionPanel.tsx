@@ -45,7 +45,9 @@ export function ExecutionPanel({ logs, phase, running, failed, summaries }: Exec
                 : "pending";
         const lines = stepLogs(logs, index);
         const duration =
-          lines.length > 0 ? formatDuration(lines[lines.length - 1].at - lines[0].at) : null;
+          state === "active" || lines.length === 0
+            ? null
+            : formatDuration(lines[lines.length - 1].at - lines[0].at);
         const expanded = openStep === index;
 
         return (
@@ -105,7 +107,7 @@ function StepRow({
     <div
       className={[
         "rounded-xl border transition-colors",
-        state === "active" ? "border-ink" : "border-hairline",
+        state === "failed" ? "border-red-600/40" : "border-hairline",
       ].join(" ")}
     >
       <button
@@ -156,13 +158,17 @@ function StepRow({
         >
           <div className="min-h-0 overflow-hidden">
             <div className="flex flex-col gap-3 border-t border-hairline px-4 py-3">
-              {summary ? <SummaryBlock summary={summary} /> : state === "active" && <SummarySkeleton />}
+              {summary ? (
+                <SummaryBlock summary={summary} />
+              ) : (
+                state === "active" && lines.length === 0 && <SummarySkeleton />
+              )}
               {lines.length === 0 ? (
                 <p className="font-mono text-xs text-muted-light">Esperando actividad…</p>
               ) : (
                 <div className="flex max-h-56 flex-col gap-1 overflow-y-auto font-mono text-xs leading-relaxed">
                   {lines.map((line, i) => (
-                    <p key={i} className={`animate-fade-in-up ${lineClass(line.msg)}`}>
+                    <p key={i} className={`line-clamp-3 break-words ${lineClass(line.msg)}`}>
                       {line.msg}
                     </p>
                   ))}
@@ -243,7 +249,10 @@ export function ProgressRing({
         strokeDasharray="100"
         strokeDashoffset={100 - fraction * 100}
         transform="rotate(-90 10 10)"
-        className="transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none"
+        className={[
+          "transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none",
+          status === "running" ? "stroke-mint" : "",
+        ].join(" ")}
       />
     </svg>
   );
@@ -282,7 +291,7 @@ function SummaryBlock({ summary }: { summary: StepSummary }) {
           ))}
         </div>
       )}
-      {summary.note && <p className="mt-2 text-xs leading-relaxed text-muted">{summary.note}</p>}
+      {summary.note && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted">{summary.note}</p>}
     </div>
   );
 }

@@ -72,8 +72,10 @@ export function Editor({ sql, onSqlChange, fileName, onLoadFile, readOnly, compa
           aria-label="Editor de script SQL"
           placeholder="Pega aquí tu script SQL (MySQL o PostgreSQL) o cárgalo desde un archivo…"
           className={[
-            "w-full resize-y rounded-xl border border-hairline bg-white p-4 font-mono text-sm leading-relaxed text-ink placeholder:text-muted-light",
-            compact ? "h-24" : "h-72",
+            "w-full rounded-xl border border-hairline bg-white p-4 font-mono text-sm leading-relaxed text-ink placeholder:text-muted-light",
+            compact
+              ? "h-24 resize-none overflow-hidden [mask-image:linear-gradient(to_bottom,#000_75%,transparent)]"
+              : "h-72 resize-y",
             readOnly ? "opacity-70" : "",
           ].join(" ")}
         />

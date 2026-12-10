@@ -31,7 +31,7 @@ RULES:
 - Every entry in "nodos" and "relaciones" must be a single Cypher statement without trailing semicolon.
 - Return ONLY a JSON object with this exact structure:
 {
-  "justificacion_modelado": "short explanation of nodes and relationships",
+  "justificacion_modelado": "explicación breve EN ESPAÑOL de nodos y relaciones",
   "nodos": ["CREATE (:Cliente {id: 1, nombre: 'Ana'})"],
   "relaciones": ["MATCH (a:Cliente {id: 1}), (b:Pedido {id: 1}) CREATE (a)-[:REALIZO]->(b)"],
   "consultas_cypher": [ { "sql_original": "...", "cypher": "MATCH (n) RETURN n LIMIT 5" } ]

@@ -24,7 +24,7 @@ export async function migrateToMongo(
 
 Return ONLY a JSON object with this exact structure:
 {
-  "justificacion_modelado": "short explanation of what was embedded and what was referenced",
+  "justificacion_modelado": "explicación breve EN ESPAÑOL de qué se embebió y qué se referenció",
   "colecciones": { "collection_name": [ { ...documents... } ] },
   "consultas_equivalentes": [
     { "sql_original": "...", "coleccion": "collection_name", "pipeline": [ { "$match": {} } ] }

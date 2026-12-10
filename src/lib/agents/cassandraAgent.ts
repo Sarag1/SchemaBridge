@@ -33,7 +33,7 @@ export async function migrateToCassandra(
 
 Return ONLY a JSON object with this exact structure:
 {
-  "justificacion_modelado": "short explanation of partition keys and denormalization",
+  "justificacion_modelado": "explicación breve EN ESPAÑOL de partition keys y desnormalización",
   "create_tables": ["CREATE TABLE IF NOT EXISTS ${CASSANDRA_KEYSPACE}.table_name (...);"],
   "inserts": ["INSERT INTO ${CASSANDRA_KEYSPACE}.table_name (...) VALUES (...);"],
   "consultas_cql": [ { "sql_original": "...", "cql": "SELECT * FROM ... LIMIT 5;" } ]
