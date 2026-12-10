@@ -83,3 +83,10 @@ export interface PipelineResult {
   cassandra: CassandraMigration;
   neo4j: Neo4jMigration;
 }
+
+/** Compact per-step summary streamed to the UI as each phase completes. */
+export interface StepSummary {
+  headline: string;
+  items: { label: string; value: string }[];
+  note?: string;
+}

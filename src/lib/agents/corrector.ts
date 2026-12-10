@@ -12,6 +12,8 @@ export interface CorrectionOutcome {
   sql: string;
   wasCorrected: boolean;
   staticHint: string | null;
+  attempts: number;
+  firstError?: string;
 }
 
 /** Informational-only static sanity check (node-sql-parser is weaker than sqlglot). */
@@ -50,9 +52,10 @@ export async function correctScript(
   else log("[Fase 1] Static check passed for every statement.");
 
   let { ok, error } = await validateInDocker(originalSql, dialect);
+  const firstError = error ?? undefined;
   if (ok) {
     log(`[Fase 1] Script is valid in the ${dialect.toUpperCase()} Docker engine.`);
-    return { sql: originalSql.trim(), wasCorrected: false, staticHint: hint };
+    return { sql: originalSql.trim(), wasCorrected: false, staticHint: hint, attempts: 0, firstError };
   }
 
   log(`[Fase 1] Engine error: ${error}`);
@@ -81,7 +84,7 @@ ${currentSql}
     const dockerResult = await validateInDocker(candidate, dialect);
     if (dockerResult.ok) {
       log(`[Fase 1] Script corrected and verified in Docker (attempt ${attempt}).`);
-      return { sql: candidate, wasCorrected: true, staticHint: hint };
+      return { sql: candidate, wasCorrected: true, staticHint: hint, attempts: attempt, firstError };
     }
 
     currentSql = candidate;

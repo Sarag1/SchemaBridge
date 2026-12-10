@@ -13,7 +13,7 @@ import {
   type LogLine,
 } from "@/components/phases";
 import { Results } from "@/components/Results";
-import type { PipelineResult } from "@/types/pipeline";
+import type { PipelineResult, StepSummary } from "@/types/pipeline";
 
 export default function Home() {
   const [sql, setSql] = useState("");
@@ -23,6 +23,7 @@ export default function Home() {
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
   const [logs, setLogs] = useState<LogLine[]>([]);
+  const [stepSummaries, setStepSummaries] = useState<Record<number, StepSummary>>({});
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState(false);
@@ -60,6 +61,7 @@ export default function Home() {
     setRunning(true);
     setFailed(false);
     setLogs([]);
+    setStepSummaries({});
     setResult(null);
     setFatal(null);
     setTotalDuration(null);
@@ -96,6 +98,9 @@ export default function Home() {
           if (eventLine === "log") {
             const { msg } = JSON.parse(dataLine) as { msg: string };
             appendLog(msg);
+          } else if (eventLine === "paso") {
+            const { step, summary } = JSON.parse(dataLine) as { step: number; summary: StepSummary };
+            setStepSummaries((prev) => ({ ...prev, [step]: summary }));
           } else if (eventLine === "resultado") {
             setResult(JSON.parse(dataLine) as PipelineResult);
             setTotalDuration(formatDuration(Date.now() - runStartRef.current));
@@ -249,7 +254,13 @@ export default function Home() {
                   </div>
                 </div>
               )}
-              <ExecutionPanel logs={logs} phase={phase} running={running} failed={failed} />
+              <ExecutionPanel
+                logs={logs}
+                phase={phase}
+                running={running}
+                failed={failed}
+                summaries={stepSummaries}
+              />
             </>
           )}
         </section>

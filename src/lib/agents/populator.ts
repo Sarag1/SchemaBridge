@@ -9,6 +9,12 @@ import type { Dialect, SchemaInfo, SqlValue } from "@/types/pipeline";
 
 const MAX_ATTEMPTS = 3;
 
+export interface PopulationResult {
+  data: Record<string, Record<string, SqlValue>[]>;
+  order: string[];
+  counts: Record<string, number>;
+}
+
 /**
  * Phase 3: the insertion order is the deterministic topological order computed
  * from the real FK graph; Gemini only fills values. Constraint violations feed
@@ -20,9 +26,10 @@ export async function populateTables(
   dialect: Dialect,
   recordsPerTable: number,
   log: (msg: string) => void,
-): Promise<Record<string, Record<string, SqlValue>[]>> {
+): Promise<PopulationResult> {
   const order = topologicalTableOrder(schema);
   log(`[Fase 3] Insertion order (topological): ${order.join(" -> ")}`);
+  const counts: Record<string, number> = {};
 
   let lastError = "";
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -49,6 +56,7 @@ ${lastError ? `Previous error (fix it): ${lastError}` : ""}`;
 
       for (const table of order) {
         const count = dialect === "postgres" ? await countPostgresRows(table) : await countMysqlRows(table);
+        counts[table] = count;
         if (count < recordsPerTable) {
           throw new Error(`Table "${table}" has ${count} rows but at least ${recordsPerTable} were required.`);
         }
@@ -67,5 +75,5 @@ ${lastError ? `Previous error (fix it): ${lastError}` : ""}`;
   const data =
     dialect === "postgres" ? await fetchPostgresData(order) : await fetchMysqlData(order);
   log(`[Fase 3] Real data extracted from ${order.length} tables for the NoSQL migrations.`);
-  return data;
+  return { data, order, counts };
 }

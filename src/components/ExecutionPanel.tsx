@@ -7,17 +7,19 @@ import {
   stepLogs,
   type LogLine,
 } from "@/components/phases";
+import type { StepSummary } from "@/types/pipeline";
 
 interface ExecutionPanelProps {
   logs: LogLine[];
   phase: number; // completed steps
   running: boolean;
   failed: boolean;
+  summaries: Record<number, StepSummary>;
 }
 
 type StepState = "pending" | "active" | "done" | "failed";
 
-export function ExecutionPanel({ logs, phase, running, failed }: ExecutionPanelProps) {
+export function ExecutionPanel({ logs, phase, running, failed, summaries }: ExecutionPanelProps) {
   const activeStep = Math.min(phase, PHASES.length - 1);
   const [openStep, setOpenStep] = useState<number | null>(null);
   const activeRef = useRef<HTMLDivElement>(null);
@@ -50,6 +52,7 @@ export function ExecutionPanel({ logs, phase, running, failed }: ExecutionPanelP
             state={state}
             duration={duration}
             lines={lines}
+            summary={summaries[index]}
             expanded={expanded}
             onToggle={() => setOpenStep(expanded ? null : index)}
             onActiveRef={index === activeStep && running ? activeRef : undefined}
@@ -66,6 +69,7 @@ function StepRow({
   state,
   duration,
   lines,
+  summary,
   expanded,
   onToggle,
   onActiveRef,
@@ -75,6 +79,7 @@ function StepRow({
   state: StepState;
   duration: string | null;
   lines: LogLine[];
+  summary?: StepSummary;
   expanded: boolean;
   onToggle: () => void;
   onActiveRef?: React.RefObject<HTMLDivElement | null>;
@@ -118,7 +123,8 @@ function StepRow({
         >
           {name}
         </span>
-        <span className="ml-auto flex items-center gap-3">
+        {summary && <span className="hidden truncate text-xs text-muted sm:block">{summary.headline}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-3">
           {duration && <span className="font-mono text-[11px] text-muted-light">{duration}</span>}
           {hasContent && (
             <span aria-hidden className="text-muted-light">
@@ -130,6 +136,7 @@ function StepRow({
 
       {expanded && hasContent && (
         <div className="border-t border-hairline px-4 py-3">
+          {summary && <SummaryBlock summary={summary} />}
           {lines.length === 0 ? (
             <p className="font-mono text-xs text-muted-light">Esperando actividad…</p>
           ) : (
@@ -176,6 +183,27 @@ function ChevronIcon({ direction }: { direction: "up" | "down" }) {
     >
       <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+function SummaryBlock({ summary }: { summary: StepSummary }) {
+  return (
+    <div className="mb-3 rounded-lg bg-surface-soft/60 p-3">
+      <p className="text-xs font-medium text-ink">{summary.headline}</p>
+      {summary.items.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {summary.items.map((item) => (
+            <span
+              key={`${item.label}-${item.value}`}
+              className="rounded-full bg-white px-2.5 py-1 font-mono text-[11px] text-ink shadow-[0_0_0_1px_var(--color-hairline)]"
+            >
+              {item.label}: <strong className="font-medium">{item.value}</strong>
+            </span>
+          ))}
+        </div>
+      )}
+      {summary.note && <p className="mt-2 text-xs leading-relaxed text-muted">{summary.note}</p>}
+    </div>
   );
 }
 

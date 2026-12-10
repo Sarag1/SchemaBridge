@@ -31,7 +31,12 @@ export async function POST(request: NextRequest) {
       };
 
       try {
-        const result = await runPipeline(body.sql, body.records, (msg) => send("log", { msg }));
+        const result = await runPipeline(
+          body.sql,
+          body.records,
+          (msg) => send("log", { msg }),
+          (step, summary) => send("paso", { step, summary }),
+        );
         send("resultado", result);
       } catch (err) {
         send("fatal", { error: (err as Error).message });
