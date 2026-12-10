@@ -5,36 +5,77 @@ import type { PipelineResult } from "@/types/pipeline";
 
 type TabId = "auditoria" | "sql" | "esquema" | "mongo" | "cassandra" | "neo4j";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "auditoria", label: "1. Auditoría y dialecto" },
-  { id: "sql", label: "2. Original vs corregido" },
-  { id: "esquema", label: "3. Esquema verificado" },
-  { id: "mongo", label: "4. MongoDB" },
-  { id: "cassandra", label: "5. Cassandra" },
-  { id: "neo4j", label: "6. Neo4j" },
+const SQL_TABS: { id: TabId; label: string }[] = [
+  { id: "auditoria", label: "Auditoría y dialecto" },
+  { id: "sql", label: "Original vs corregido" },
+  { id: "esquema", label: "Esquema verificado" },
+];
+
+const ENGINE_TABS: { id: TabId; label: string }[] = [
+  { id: "mongo", label: "MongoDB" },
+  { id: "cassandra", label: "Cassandra" },
+  { id: "neo4j", label: "Neo4j" },
 ];
 
 export function Results({ result }: { result: PipelineResult }) {
   const [tab, setTab] = useState<TabId>("auditoria");
+  const d = result.dialectDetail;
+  const winner = d.dialect === "mysql" ? d.mysqlScore : d.postgresScore;
+
+  function download() {
+    const blob = new Blob([result.correctedSql], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "corregido.sql";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <section aria-label="Resultados del pipeline" className="flex flex-col gap-4">
-      <div role="tablist" aria-label="Secciones de resultados" className="flex flex-wrap gap-2">
-        {TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={[
-              "h-9 rounded-full px-4 text-xs font-medium transition-colors",
-              tab === id ? "bg-ink text-white" : "border border-hairline text-muted hover:bg-surface-soft hover:text-ink",
-            ].join(" ")}
-          >
-            {label}
-          </button>
-        ))}
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-hairline bg-surface-soft/50 p-4">
+        <span className="rounded-full bg-ink px-3 py-1 text-xs font-medium text-white">
+          {d.dialect === "mysql" ? "MySQL" : "PostgreSQL"}
+        </span>
+        <span className="text-sm text-ink">
+          Puntaje de dialecto: <strong className="font-medium">{winner} pts</strong>
+          <span className="text-muted">
+            {" "}
+            (MySQL {d.mysqlScore} · Postgres {d.postgresScore})
+          </span>
+        </span>
+        {result.wasCorrected ? (
+          <span className="rounded-full bg-mint/25 px-3 py-1 text-xs font-medium text-mint-deep">
+            Script corregido por el agente
+          </span>
+        ) : (
+          <span className="rounded-full bg-white px-3 py-1 text-xs text-muted shadow-[0_0_0_1px_var(--color-hairline)]">
+            El script ya era válido
+          </span>
+        )}
+        <span className="text-sm text-muted">
+          {Object.keys(result.schema.tables).length} tablas · {result.schema.relations.length} FKs ·{" "}
+          {result.schema.routines.length} rutinas
+        </span>
+        <button
+          type="button"
+          onClick={download}
+          className="ml-auto h-9 rounded-full bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-border-soft hover:text-ink"
+        >
+          Descargar corregido (.sql)
+        </button>
+      </header>
+
+      <div className="flex flex-col gap-2" role="tablist" aria-label="Secciones de resultados">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-light">Análisis del script</p>
+          <TabRow tabs={SQL_TABS} active={tab} onSelect={setTab} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-light">Migración NoSQL</p>
+          <TabRow tabs={ENGINE_TABS} active={tab} onSelect={setTab} />
+        </div>
       </div>
 
       <div className="rounded-xl border border-hairline bg-white p-5">
@@ -49,8 +90,44 @@ export function Results({ result }: { result: PipelineResult }) {
   );
 }
 
+function TabRow({
+  tabs,
+  active,
+  onSelect,
+}: {
+  tabs: { id: TabId; label: string }[];
+  active: TabId;
+  onSelect: (id: TabId) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {tabs.map(({ id, label }) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={active === id}
+          type="button"
+          onClick={() => onSelect(id)}
+          className={[
+            "h-9 rounded-full px-4 text-xs font-medium transition-colors",
+            active === id
+              ? "bg-ink text-white"
+              : "border border-hairline text-muted hover:bg-surface-soft hover:text-ink",
+          ].join(" ")}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AuditTab({ result }: { result: PipelineResult }) {
   const d = result.dialectDetail;
+  const winnerFindings = d.dialect === "mysql" ? d.mysqlFindings : d.postgresFindings;
+  const otherLabel = d.dialect === "mysql" ? "PostgreSQL" : "MySQL";
+  const otherFindings = d.dialect === "mysql" ? d.postgresFindings : d.mysqlFindings;
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -60,19 +137,48 @@ function AuditTab({ result }: { result: PipelineResult }) {
         <span className="text-sm text-muted">
           MySQL {d.mysqlScore} pts · Postgres {d.postgresScore} pts
         </span>
-        {result.wasCorrected ? (
-          <span className="rounded-full bg-mint/25 px-3 py-1 text-xs font-medium text-mint-deep">
-            Script corregido por el agente
-          </span>
-        ) : (
-          <span className="rounded-full bg-surface-soft px-3 py-1 text-xs text-muted">
-            El script ya era válido
-          </span>
-        )}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <FindingList title="Hallazgos MySQL" findings={d.mysqlFindings} />
-        <FindingList title="Hallazgos PostgreSQL" findings={d.postgresFindings} />
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex gap-2 md:col-span-2">
+          <div className="flex-1">
+            <Bar label="MySQL" score={d.mysqlScore} max={Math.max(d.mysqlScore, d.postgresScore)} />
+          </div>
+          <div className="flex-1">
+            <Bar label="PostgreSQL" score={d.postgresScore} max={Math.max(d.mysqlScore, d.postgresScore)} />
+          </div>
+        </div>
+      </div>
+      <FindingList title="Patrones del dialecto ganador" findings={winnerFindings} />
+      {otherFindings.length > 0 && (
+        <details className="rounded-lg border border-hairline bg-surface-soft/50 p-4">
+          <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-muted">
+            Evidencia del otro dialecto ({otherLabel})
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {otherFindings.map((f) => (
+              <li
+                key={f}
+                className="rounded-full bg-white px-3 py-1 text-xs text-ink shadow-[0_0_0_1px_var(--color-hairline)]"
+              >
+                {f}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Bar({ label, score, max }: { label: string; score: number; max: number }) {
+  const pct = max > 0 ? Math.round((score / max) * 100) : 0;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-muted">
+        {label} · <strong className="text-ink">{score}</strong>
+      </p>
+      <div className="h-1.5 rounded-full bg-surface-soft">
+        <div className="h-1.5 rounded-full bg-ink" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -87,7 +193,10 @@ function FindingList({ title, findings }: { title: string; findings: string[] })
       ) : (
         <ul className="mt-2 flex flex-wrap gap-2">
           {findings.map((f) => (
-            <li key={f} className="rounded-full bg-white px-3 py-1 text-xs text-ink shadow-[0_0_0_1px_var(--color-hairline)]">
+            <li
+              key={f}
+              className="rounded-full bg-white px-3 py-1 text-xs text-ink shadow-[0_0_0_1px_var(--color-hairline)]"
+            >
               {f}
             </li>
           ))}
@@ -139,7 +248,7 @@ function CodeBlock({ title, code, highlight }: { title: string; code: string; hi
       >
         {title}
       </div>
-      <pre className="max-h-96 overflow-auto bg-surface-dark p-4 font-mono text-xs leading-relaxed text-white/90">
+      <pre className="max-h-96 overflow-auto bg-surface-soft/60 p-4 font-mono text-xs leading-relaxed text-ink">
         {code}
       </pre>
     </div>
@@ -158,8 +267,16 @@ function SchemaTab({ result }: { result: PipelineResult }) {
         {Object.entries(schema.tables).map(([name, table]) => (
           <div key={name} className="rounded-lg border border-hairline p-4">
             <h3 className="font-mono text-sm font-medium text-ink">{name}</h3>
-            <p className="mt-1 text-xs text-mint-deep">
-              PK: {table.primaryKeys.length > 0 ? table.primaryKeys.join(", ") : "—"}
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+              {table.primaryKeys.length > 0 &&
+                table.primaryKeys.map((pk) => (
+                  <span
+                    key={pk}
+                    className="rounded-full border border-hairline bg-surface-soft px-2 py-0.5 font-mono text-[11px] text-ink"
+                  >
+                    PK {pk}
+                  </span>
+                ))}
             </p>
             <ul className="mt-2 flex flex-col gap-1">
               {table.columns.map((col) => (
@@ -197,7 +314,10 @@ function MongoTab({ result }: { result: PipelineResult }) {
       meta={
         <div className="flex flex-wrap gap-2">
           {Object.entries(m.collections).map(([name, count]) => (
-            <span key={name} className="rounded-full bg-surface-soft px-3 py-1 font-mono text-xs text-ink">
+            <span
+              key={name}
+              className="rounded-full border border-hairline bg-surface-soft px-3 py-1 font-mono text-xs text-ink"
+            >
               {name}: {count} docs
             </span>
           ))}
@@ -220,7 +340,7 @@ function CassandraTab({ result }: { result: PipelineResult }) {
       title="Estrategia columnar (Cassandra)"
       justification={c.justification}
       meta={
-        <pre className="max-h-48 overflow-auto rounded-lg border border-hairline bg-surface-dark p-3 font-mono text-xs text-white/90">
+        <pre className="max-h-48 overflow-auto rounded-lg border border-hairline bg-surface-soft/60 p-3 font-mono text-xs text-ink">
           {c.tables.join("\n")}
         </pre>
       }
@@ -243,7 +363,12 @@ function Neo4jTab({ result }: { result: PipelineResult }) {
       meta={
         <p className="text-sm text-muted">
           {n.nodes} nodos · {n.relationships} relaciones · inspección visual en{" "}
-          <a href="http://localhost:7474" target="_blank" rel="noreferrer" className="underline decoration-hairline underline-offset-2 hover:text-ink">
+          <a
+            href="http://localhost:7474"
+            target="_blank"
+            rel="noreferrer"
+            className="underline decoration-hairline underline-offset-2 hover:text-ink"
+          >
             Neo4j Browser (:7474)
           </a>
         </p>
@@ -279,26 +404,40 @@ function MigrationTab({
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-lg font-light tracking-tight text-ink">{title}</h2>
-      {justification && (
-        <p className="rounded-lg border-l-4 border-mint bg-surface-soft/50 p-4 text-sm leading-relaxed text-ink-soft">
-          {justification}
-        </p>
-      )}
       {meta}
+      {justification && (
+        <div className="rounded-lg bg-surface-soft/60 p-4">
+          <h3 className="text-xs font-medium uppercase tracking-wide text-muted">Por qué este modelo</h3>
+          <p className="mt-1 text-sm leading-relaxed text-ink-soft">{justification}</p>
+        </div>
+      )}
       {queries.length > 0 && (
         <div className="flex flex-col gap-4">
           <h3 className="text-xs font-medium uppercase tracking-wide text-muted">Consultas equivalentes</h3>
           {queries.map((q, i) => (
             <div key={i} className="rounded-lg border border-hairline">
-              <div className="border-b border-hairline bg-surface-soft/50 px-4 py-2 font-mono text-xs text-muted">
-                SQL: {q.sqlOriginal}
+              <div className="grid md:grid-cols-2">
+                <div className="border-b border-hairline bg-surface-soft/50 px-4 py-2 font-mono text-xs text-muted md:border-b md:border-r">
+                  SQL: {q.sqlOriginal}
+                </div>
+                <div className="border-b border-hairline bg-surface-soft/50 px-4 py-2 font-mono text-xs text-ink">
+                  {q.targetQuery}
+                </div>
               </div>
-              <div className="px-4 py-2 font-mono text-xs text-ink">{q.targetQuery}</div>
+              <div className="flex items-center gap-2 border-b border-hairline px-4 py-1.5">
+                <span
+                  className={[
+                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    q.failed ? "bg-red-600/10 text-red-700" : "bg-mint/20 text-mint-deep",
+                  ].join(" ")}
+                >
+                  {q.failed ? "Error" : "OK"}
+                </span>
+              </div>
               <pre
                 className={[
                   "max-h-56 overflow-auto p-4 font-mono text-xs leading-relaxed",
-                  q.failed ? "text-red-300" : "text-white/90",
-                  q.failed ? "bg-surface-dark" : "bg-surface-dark",
+                  q.failed ? "text-red-700" : "text-ink",
                 ].join(" ")}
               >
                 {q.output || "(sin salida)"}
