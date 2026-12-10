@@ -3,36 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Console } from "@/components/Console";
 import { Editor } from "@/components/Editor";
-import { PhaseProgress, PHASES, phaseDescription } from "@/components/PhaseProgress";
+import { ExecutionPanel } from "@/components/ExecutionPanel";
+import {
+  PHASES,
+  derivePhase,
+  formatDuration,
+  latestRetry,
+  phaseDescription,
+  type LogLine,
+} from "@/components/phases";
 import { Results } from "@/components/Results";
 import type { PipelineResult } from "@/types/pipeline";
-
-type Status = "idle" | "running" | "error" | "done";
-
-/** Steps completed: 0 = nothing yet, PHASES.length = all done. */
-function derivePhase(logs: string[]): number {
-  let phase = 0;
-  for (const line of logs) {
-    if (line.startsWith("Dialecto detectado")) phase = Math.max(phase, 1);
-    if (line.includes("[Fase 1]")) phase = Math.max(phase, 1);
-    if (line.includes("[Fase 2]")) phase = Math.max(phase, 2);
-    if (line.includes("[Fase 3]")) phase = Math.max(phase, 3);
-    if (line.includes("[Fase 4")) phase = Math.max(phase, 4);
-    if (line.includes("[Fase 5")) phase = Math.max(phase, 5);
-    if (line.includes("[Fase 6")) phase = Math.max(phase, 6);
-    if (line.includes("PIPELINE POLÍGLOTA COMPLETADO")) phase = PHASES.length;
-  }
-  return phase;
-}
-
-function latestRetry(logs: string[]): number | null {
-  let attempt: number | null = null;
-  for (const line of logs) {
-    const m = /Retry (\d+)\/3/.exec(line);
-    if (m) attempt = Number(m[1]);
-  }
-  return attempt;
-}
 
 export default function Home() {
   const [sql, setSql] = useState("");
@@ -41,25 +22,31 @@ export default function Home() {
   const [recordError, setRecordError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [logs, setLogs] = useState<string[]>([]);
+  const [logs, setLogs] = useState<LogLine[]>([]);
   const [result, setResult] = useState<PipelineResult | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState(false);
+  const runStartRef = useRef<number>(0);
+  const [totalDuration, setTotalDuration] = useState<string | null>(null);
 
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const phase = derivePhase(logs);
   const retryAttempt = latestRetry(logs);
   const started = logs.length > 0;
-  const status: Status = running ? "running" : failed ? "error" : result ? "done" : started ? "idle" : "idle";
+  const done = result !== null && !failed;
   const canRun = sql.trim().length > 0 && !recordError && !running;
-  const editorCompact = (running || (result !== null && !failed)) && !editorExpanded;
+  const editorCompact = (running || done) && !editorExpanded;
 
   useEffect(() => {
     if (result && resultsRef.current) {
       resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [result]);
+
+  function appendLog(msg: string) {
+    setLogs((prev) => [...prev, { msg, at: Date.now() }]);
+  }
 
   function updateRecords(value: number) {
     setRecords(value);
@@ -74,7 +61,10 @@ export default function Home() {
     setFailed(false);
     setLogs([]);
     setResult(null);
+    setFatal(null);
+    setTotalDuration(null);
     setEditorExpanded(false);
+    runStartRef.current = Date.now();
 
     try {
       const response = await fetch("/api/pipeline", {
@@ -93,8 +83,8 @@ export default function Home() {
       let buffer = "";
 
       while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+        const { done: streamDone, value } = await reader.read();
+        if (streamDone) break;
         buffer += decoder.decode(value, { stream: true });
         const events = buffer.split("\n\n");
         buffer = events.pop() ?? "";
@@ -105,19 +95,20 @@ export default function Home() {
 
           if (eventLine === "log") {
             const { msg } = JSON.parse(dataLine) as { msg: string };
-            setLogs((prev) => [...prev, msg]);
+            appendLog(msg);
           } else if (eventLine === "resultado") {
             setResult(JSON.parse(dataLine) as PipelineResult);
+            setTotalDuration(formatDuration(Date.now() - runStartRef.current));
           } else if (eventLine === "fatal") {
             const { error } = JSON.parse(dataLine) as { error: string };
-            setLogs((prev) => [...prev, `[ERROR CRÍTICO] ${error}`]);
+            appendLog(`[ERROR CRÍTICO] ${error}`);
             setFatal(error);
             setFailed(true);
           }
         }
       }
     } catch (err) {
-      setLogs((prev) => [...prev, `[ERROR CRÍTICO] ${(err as Error).message}`]);
+      appendLog(`[ERROR CRÍTICO] ${(err as Error).message}`);
       setFatal((err as Error).message);
       setFailed(true);
     } finally {
@@ -196,7 +187,7 @@ export default function Home() {
           <h2 className="text-sm font-medium text-ink">Qué va a pasar cuando ejecutes</h2>
           <ol className="flex flex-col gap-2">
             {PHASES.map((name, i) => (
-              <li key={name} className="flex items-baseline gap-3">
+              <li key={name} className="flex flex-wrap items-baseline gap-x-3">
                 <span className="font-mono text-xs text-muted-light">{i + 1}</span>
                 <span className="text-sm text-ink">{name}</span>
                 <span className="text-xs text-muted-light">{phaseDescription(i)}</span>
@@ -214,25 +205,29 @@ export default function Home() {
 
       {started && (
         <section aria-label="Ejecución" className="flex flex-col gap-4">
-          {status === "done" ? (
+          {done ? (
             <div className="flex items-center gap-3 rounded-full border border-mint/40 bg-mint/10 px-4 py-2">
               <span aria-hidden className="text-sm text-mint-deep">✓</span>
-              <span className="text-sm font-medium text-mint-deep">Pipeline completado · 7/7</span>
+              <span className="text-sm font-medium text-mint-deep">
+                Pipeline completado · 7/7{totalDuration ? ` · ${totalDuration}` : ""}
+              </span>
               <details className="ml-auto">
-                <summary className="cursor-pointer text-xs text-muted">Ver log</summary>
+                <summary className="cursor-pointer text-xs text-muted">Ver log completo</summary>
                 <div className="mt-3">
-                  <Console logs={logs} state="done" />
+                  <Console logs={logs.map((l) => l.msg)} state="done" />
                 </div>
               </details>
             </div>
           ) : (
             <>
-              {status === "error" && (
+              {failed && (
                 <div className="flex flex-col gap-2 rounded-xl border border-red-600/40 p-4" role="alert">
                   <p className="text-sm font-medium text-red-700">
-                    Falló en el paso {Math.min(phase + 1, 7)} de 7 · {PHASES[Math.min(phase, PHASES.length - 1)]}
+                    Falló en el paso {Math.min(phase + 1, 7)} de 7 ·{" "}
+                    {PHASES[Math.min(phase, PHASES.length - 1)]}
+                    {retryAttempt ? " — se agotaron los reintentos" : ""}
                   </p>
-                  <p className="font-mono text-xs text-red-700/80">{fatal ?? logs[logs.length - 1] ?? ""}</p>
+                  <p className="font-mono text-xs text-red-700/80">{fatal ?? logs[logs.length - 1]?.msg ?? ""}</p>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -245,22 +240,13 @@ export default function Home() {
                   </div>
                 </div>
               )}
-              <PhaseProgress
-                current={phase}
-                running={running}
-                failed={failed}
-                retryAttempt={retryAttempt}
-                lastLine={logs[logs.length - 1] ?? ""}
-              />
-              <Console logs={logs} state={running ? "running" : failed ? "error" : "done"} />
+              <ExecutionPanel logs={logs} phase={phase} running={running} failed={failed} />
             </>
           )}
         </section>
       )}
 
-      <div ref={resultsRef}>
-        {result && <Results result={result} />}
-      </div>
+      <div ref={resultsRef}>{result && <Results result={result} />}</div>
     </main>
   );
 }

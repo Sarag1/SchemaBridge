@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  PHASES,
+  formatDuration,
+  stepLogs,
+  type LogLine,
+} from "@/components/phases";
+
+interface ExecutionPanelProps {
+  logs: LogLine[];
+  phase: number; // completed steps
+  running: boolean;
+  failed: boolean;
+}
+
+type StepState = "pending" | "active" | "done" | "failed";
+
+export function ExecutionPanel({ logs, phase, running, failed }: ExecutionPanelProps) {
+  const activeStep = Math.min(phase, PHASES.length - 1);
+  const [openStep, setOpenStep] = useState<number | null>(null);
+  const activeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (running) setOpenStep(activeStep);
+  }, [activeStep, running]);
+
+  return (
+    <section aria-label="Ejecución paso a paso" className="flex flex-col gap-2">
+      {PHASES.map((name, index) => {
+        const state: StepState =
+          failed && index === phase
+            ? "failed"
+            : index < phase
+              ? "done"
+              : running && index === phase
+                ? "active"
+                : "pending";
+        const lines = stepLogs(logs, index);
+        const duration =
+          lines.length > 0 ? formatDuration(lines[lines.length - 1].at - lines[0].at) : null;
+        const expanded = running ? openStep === index : openStep === index;
+
+        return (
+          <StepRow
+            key={name}
+            index={index}
+            name={name}
+            state={state}
+            duration={duration}
+            lines={lines}
+            expanded={expanded}
+            onToggle={() => setOpenStep(expanded ? null : index)}
+            onActiveRef={index === activeStep && running ? activeRef : undefined}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+function StepRow({
+  index,
+  name,
+  state,
+  duration,
+  lines,
+  expanded,
+  onToggle,
+  onActiveRef,
+}: {
+  index: number;
+  name: string;
+  state: StepState;
+  duration: string | null;
+  lines: LogLine[];
+  expanded: boolean;
+  onToggle: () => void;
+  onActiveRef?: React.RefObject<HTMLDivElement | null>;
+}) {
+  const streamEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (state === "active") {
+      streamEndRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [lines.length, state]);
+
+  const hasContent = lines.length > 0 || state !== "pending";
+
+  return (
+    <div
+      ref={state === "active" ? onActiveRef : undefined}
+      className={[
+        "rounded-xl border transition-colors",
+        state === "active" ? "border-ink" : "border-hairline",
+      ].join(" ")}
+    >
+      <button
+        type="button"
+        onClick={hasContent ? onToggle : undefined}
+        aria-expanded={expanded}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+      >
+        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center">
+          {state === "active" && (
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-hairline border-t-ink" />
+          )}
+          {state === "done" && <span className="text-sm text-mint-deep">✓</span>}
+          {state === "failed" && <span className="text-sm text-red-600">✕</span>}
+          {state === "pending" && <span className="h-2.5 w-2.5 rounded-full bg-hairline" />}
+        </span>
+        <span className="font-mono text-xs text-muted-light">{index + 1}</span>
+        <span
+          className={[
+            "text-sm",
+            state === "active" ? "font-medium text-ink" : state === "failed" ? "text-red-700" : "text-ink",
+          ].join(" ")}
+        >
+          {name}
+        </span>
+        <span className="ml-auto flex items-center gap-3">
+          {duration && <span className="font-mono text-[11px] text-muted-light">{duration}</span>}
+          {hasContent && (
+            <span aria-hidden className="text-xs text-muted-light">
+              {expanded ? "▲" : "▼"}
+            </span>
+          )}
+        </span>
+      </button>
+
+      {expanded && hasContent && (
+        <div className="border-t border-hairline px-4 py-3">
+          {lines.length === 0 ? (
+            <p className="font-mono text-xs text-muted-light">Esperando actividad…</p>
+          ) : (
+            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto font-mono text-xs leading-relaxed">
+              {lines.map((line, i) => (
+                <p key={i} className={`animate-fade-in-up ${lineClass(line.msg)}`}>
+                  {line.msg}
+                </p>
+              ))}
+              <div ref={streamEndRef} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function lineClass(line: string): string {
+  if (line.includes("[ERROR CRÍTICO]") || line.includes("[ERROR")) return "whitespace-pre-wrap text-red-600";
+  if (line.includes("Retry ") || line.includes("Reintent")) return "whitespace-pre-wrap text-muted";
+  if (line.includes("COMPLETADO CON ÉXITO")) return "whitespace-pre-wrap font-medium text-mint-deep";
+  return "whitespace-pre-wrap text-ink-soft";
+}
