@@ -77,6 +77,8 @@ ${lastError ? `Previous cqlsh error (fix it): ${lastError}` : ""}`;
         }
       }
 
+      await repairFailedCassandraQueries(ai, plan, results, log);
+
       log(
         `[Fase 5 Cassandra] ${(plan.create_tables ?? []).length} CQL tables created, ` +
         `${results.length} equivalent queries executed.`,
@@ -96,4 +98,52 @@ ${lastError ? `Previous cqlsh error (fix it): ${lastError}` : ""}`;
     }
   }
   throw new Error("Unreachable Cassandra retry exit.");
+}
+
+interface CassandraRepairPlan {
+  reparaciones: { sql_original: string; cql: string }[];
+}
+
+/** One targeted Gemini repair pass for equivalent CQL queries that failed to execute. */
+async function repairFailedCassandraQueries(
+  ai: GoogleGenAI,
+  plan: CassandraPlan,
+  results: CassandraMigration["queries"],
+  log: (msg: string) => void,
+): Promise<void> {
+  const failures = results.filter((q) => q.error);
+  if (failures.length === 0) return;
+
+  log(`[Fase 5] Cassandra: ${failures.length} consultas CQL fallaron; reparando con Gemini…`);
+  const repairPrompt = `You are an Apache Cassandra expert. These CQL equivalent queries failed.
+
+RULES:
+- The query must be valid CQL over the tables below; use ALLOW FILTERING only if strictly necessary.
+- Tables:
+${(plan.create_tables ?? []).join("\n")}
+- Return ONLY a JSON object: { "reparaciones": [ { "sql_original": "...", "cql": "SELECT ...;" } ] }
+
+Failures:
+${failures.map((q) => `- SQL: ${q.sqlOriginal}\n  CQL: ${q.targetQuery}\n  Error: ${q.error}`).join("\n")}`;
+
+  try {
+    const repair = await generateJson<CassandraRepairPlan>(ai, repairPrompt, { phaseTag: "[Fase 5] Cassandra", log });
+    let fixed = 0;
+    for (const item of repair.reparaciones ?? []) {
+      const target = results.find((q) => q.sqlOriginal === item.sql_original && q.error);
+      if (!target || !item.cql) continue;
+      try {
+        const output = await runCqlsh(`USE ${CASSANDRA_KEYSPACE};\n${item.cql}\n`);
+        target.targetQuery = item.cql;
+        target.cqlshOutput = output;
+        delete target.error;
+        fixed += 1;
+      } catch (err) {
+        target.error = (err as Error).message;
+      }
+    }
+    log(`[Fase 5] Cassandra: reparación completada (${fixed}/${failures.length}).`);
+  } catch (err) {
+    log(`[Fase 5] Cassandra: la reparación no pudo generarse (${(err as Error).message.slice(0, 120)}).`);
+  }
 }

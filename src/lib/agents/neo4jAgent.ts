@@ -12,6 +12,10 @@ interface Neo4jPlan {
   consultas_cypher: { sql_original: string; cypher: string }[];
 }
 
+interface RepairPlan {
+  reparaciones: { sql_original: string; cypher: string }[];
+}
+
 /** Phase 6: entities as nodes, FKs/bridge tables as directed relationships. */
 export async function migrateToNeo4j(
   ai: GoogleGenAI,
@@ -80,6 +84,8 @@ ${lastError ? `Previous Cypher error (fix it): ${lastError}` : ""}`;
         }
       });
 
+      await repairFailedNeo4jQueries(ai, plan, queries, log);
+
       log(
         `[Fase 6 Neo4j] ${(plan.nodos ?? []).length} nodes and ${(plan.relaciones ?? []).length} ` +
         `relationships loaded, ${queries.length} equivalent queries executed. See http://localhost:7474`,
@@ -100,4 +106,58 @@ ${lastError ? `Previous Cypher error (fix it): ${lastError}` : ""}`;
     }
   }
   throw new Error("Unreachable Neo4j retry exit.");
+}
+
+/** One targeted Gemini repair pass for equivalent queries that failed to execute. */
+async function repairFailedNeo4jQueries(
+  ai: GoogleGenAI,
+  plan: Neo4jPlan,
+  queries: EquivalentQuery[],
+  log: (msg: string) => void,
+): Promise<void> {
+  const failures = queries.filter((q) => q.error);
+  if (failures.length === 0) return;
+
+  log(`[Fase 6] Neo4j: ${failures.length} consultas equivalentes fallaron; reparando con Gemini…`);
+  const repairPrompt = `You are a Neo4j expert. These Cypher equivalent queries failed against the loaded graph.
+
+RULES:
+- In aggregations, RETURN only grouping keys and aggregates; carry grouping variables with WITH, e.g.:
+  MATCH (c:Categoria) OPTIONAL MATCH (p)-[:PERTENECE_A]->(c) WITH c, COUNT(p) AS productos RETURN c.nombre, productos
+- Keep the same labels and relationship types used by the graph:
+  nodos: ${JSON.stringify((plan.nodos ?? []).slice(0, 6))}
+  relaciones: ${JSON.stringify((plan.relaciones ?? []).slice(0, 6))}
+- Return ONLY a JSON object: { "reparaciones": [ { "sql_original": "...", "cypher": "<corrected query>" } ] }
+
+Failures:
+${failures.map((q) => `- SQL: ${q.sqlOriginal}\n  Cypher: ${q.targetQuery}\n  Error: ${q.error}`).join("\n")}`;
+
+  try {
+    const repair = await generateJson<RepairPlan>(ai, repairPrompt, { phaseTag: "[Fase 6] Neo4j", log });
+    let fixed = 0;
+    await withNeo4j(async (driver) => {
+      const session = driver.session();
+      try {
+        for (const item of repair.reparaciones ?? []) {
+          const target = queries.find((q) => q.sqlOriginal === item.sql_original && q.error);
+          if (!target || !item.cypher) continue;
+          try {
+            const result = await session.run(item.cypher);
+            const records = result.records.map((r) => r.toObject());
+            target.targetQuery = item.cypher;
+            target.results = JSON.parse(JSON.stringify(records)) as Record<string, SqlValue>[];
+            delete target.error;
+            fixed += 1;
+          } catch (err) {
+            target.error = (err as Error).message;
+          }
+        }
+      } finally {
+        await session.close();
+      }
+    });
+    log(`[Fase 6] Neo4j: reparación completada (${fixed}/${failures.length}).`);
+  } catch (err) {
+    log(`[Fase 6] Neo4j: la reparación no pudo generarse (${(err as Error).message.slice(0, 120)}).`);
+  }
 }
