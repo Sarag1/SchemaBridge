@@ -56,9 +56,9 @@ export function Console({ logs, state }: ConsoleProps) {
 }
 
 function lineClass(line: string): string {
-  if (line.includes("[ERROR CRÍTICO]") || line.includes("[ERROR")) return "whitespace-pre-wrap text-red-300";
-  if (line.includes("Retry ") || line.includes("Reintent")) return "whitespace-pre-wrap text-white/60";
-  if (line.startsWith("[Fase") || line.startsWith("  ")) return "whitespace-pre-wrap text-mint";
-  if (line.includes("COMPLETADO CON ÉXITO")) return "whitespace-pre-wrap font-medium text-mint";
-  return "whitespace-pre-wrap text-white/90";
+  if (line.includes("[ERROR CRÍTICO]") || line.includes("[ERROR")) return "whitespace-pre-wrap break-words text-red-300";
+  if (line.includes("Retry ") || line.includes("Reintent")) return "whitespace-pre-wrap break-words text-white/60";
+  if (line.startsWith("[Fase") || line.startsWith("  ")) return "whitespace-pre-wrap break-words text-mint";
+  if (line.includes("COMPLETADO CON ÉXITO")) return "whitespace-pre-wrap break-words font-medium text-mint";
+  return "whitespace-pre-wrap break-words text-white/90";
 }

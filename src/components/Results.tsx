@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { countChanges, diffLines } from "@/lib/diff";
 import type { PipelineResult } from "@/types/pipeline";
 
 type TabId = "auditoria" | "sql" | "esquema" | "mongo" | "cassandra" | "neo4j";
@@ -34,34 +35,32 @@ export function Results({ result }: { result: PipelineResult }) {
 
   return (
     <section aria-label="Resultados del pipeline" className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-hairline bg-surface-soft/50 p-4">
-        <span className="rounded-full bg-ink px-3 py-1 text-xs font-medium text-white">
-          {d.dialect === "mysql" ? "MySQL" : "PostgreSQL"}
-        </span>
-        <span className="text-sm text-ink">
-          Puntaje de dialecto: <strong className="font-medium">{winner} pts</strong>
-          <span className="text-muted">
-            {" "}
-            (MySQL {d.mysqlScore} · Postgres {d.postgresScore})
+      <header className="grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 rounded-xl border border-hairline bg-surface-soft/50 p-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="rounded-full border border-hairline bg-white px-3 py-1 text-xs font-medium text-ink">
+            {d.dialect === "mysql" ? "MySQL" : "PostgreSQL"}
           </span>
-        </span>
-        {result.wasCorrected ? (
-          <span className="rounded-full bg-mint/25 px-3 py-1 text-xs font-medium text-mint-deep">
-            Script corregido por el agente
+          <span className="text-sm text-ink">
+            Puntaje de dialecto: <strong className="font-medium">{winner} pts</strong>
           </span>
-        ) : (
-          <span className="rounded-full bg-white px-3 py-1 text-xs text-muted shadow-[0_0_0_1px_var(--color-hairline)]">
-            El script ya era válido
+          {result.wasCorrected ? (
+            <span className="rounded-full bg-mint/25 px-3 py-1 text-xs font-medium text-mint-deep">
+              Script corregido por el agente
+            </span>
+          ) : (
+            <span className="rounded-full bg-white px-3 py-1 text-xs text-muted shadow-[0_0_0_1px_var(--color-hairline)]">
+              El script ya era válido
+            </span>
+          )}
+          <span className="text-sm text-muted tabular-nums">
+            {Object.keys(result.schema.tables).length} tablas · {result.schema.relations.length} FK ·{" "}
+            {result.schema.routines.length} {result.schema.routines.length === 1 ? "rutina" : "rutinas"}
           </span>
-        )}
-        <span className="text-sm text-muted">
-          {Object.keys(result.schema.tables).length} tablas · {result.schema.relations.length} FKs ·{" "}
-          {result.schema.routines.length} rutinas
-        </span>
+        </div>
         <button
           type="button"
           onClick={download}
-          className="ml-auto h-9 rounded-full bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-border-soft hover:text-ink"
+          className="justify-self-end rounded-full bg-ink px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-border-soft hover:text-ink"
         >
           Descargar corregido (.sql)
         </button>
@@ -111,7 +110,7 @@ function TabRow({
           className={[
             "h-9 rounded-full px-4 text-xs font-medium transition-colors",
             active === id
-              ? "bg-ink text-white"
+              ? "border border-ink bg-surface-soft text-ink"
               : "border border-hairline text-muted hover:bg-surface-soft hover:text-ink",
           ].join(" ")}
         >
@@ -217,22 +216,85 @@ function SqlTab({ result }: { result: PipelineResult }) {
     URL.revokeObjectURL(url);
   }
 
+  const ops = diffLines(result.originalSql, result.correctedSql);
+  const { added, removed } = countChanges(ops);
+  const hasChanges = added + removed > 0;
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-light tracking-tight text-ink">Script SQL</h2>
+        {hasChanges ? (
+          <span className="flex items-center gap-2 text-xs text-muted">
+            <span className="rounded-full bg-red-600/10 px-2.5 py-1 font-mono text-red-700">
+              -{removed}
+            </span>
+            <span className="rounded-full bg-mint/20 px-2.5 py-1 font-mono text-mint-deep">
+              +{added}
+            </span>
+            líneas cambiadas por el agente
+          </span>
+        ) : (
+          <span className="text-xs text-muted-light">Sin cambios: el script ya era válido</span>
+        )}
         <button
           type="button"
           onClick={download}
-          className="h-9 rounded-full border border-hairline px-4 text-xs font-medium text-ink transition-colors hover:bg-surface-soft"
+          className="ml-auto h-9 rounded-full bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-border-soft hover:text-ink"
         >
           Descargar corregido (.sql)
         </button>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CodeBlock title="Original" code={result.originalSql} />
-        <CodeBlock title="Corregido" code={result.correctedSql} highlight />
-      </div>
+
+      {hasChanges ? (
+        <div className="overflow-hidden rounded-lg border border-hairline">
+          <div className="bg-surface-soft/50 px-4 py-2 text-xs font-medium text-muted">
+            Diferencias: rojo eliminado, verde añadido
+          </div>
+          <div className="max-h-[28rem] overflow-auto">
+            <table className="w-full border-collapse font-mono text-xs leading-relaxed">
+              <tbody>
+                {ops.map((op, i) => (
+                  <tr
+                    key={i}
+                    className={[
+                      op.type === "remove" ? "bg-red-600/10" : "",
+                      op.type === "add" ? "bg-mint/15" : "",
+                    ].join(" ")}
+                  >
+                    <td
+                      className={[
+                        "w-8 select-none px-2 py-0.5 text-right align-top",
+                        op.type === "remove"
+                          ? "text-red-700/70"
+                          : op.type === "add"
+                            ? "text-mint-deep/70"
+                            : "text-muted-light",
+                      ].join(" ")}
+                    >
+                      {op.type === "remove" ? "-" : op.type === "add" ? "+" : ""}
+                    </td>
+                    <td
+                      className={[
+                        "whitespace-pre-wrap break-words px-2 py-0.5",
+                        op.type === "remove"
+                          ? "text-red-700"
+                          : op.type === "add"
+                            ? "text-mint-deep"
+                            : "text-ink-soft",
+                      ].join(" ")}
+                    >
+                      {op.text || " "}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <CodeBlock title="Script" code={result.correctedSql} />
+      )}
     </div>
   );
 }
@@ -248,7 +310,7 @@ function CodeBlock({ title, code, highlight }: { title: string; code: string; hi
       >
         {title}
       </div>
-      <pre className="max-h-96 overflow-auto bg-surface-soft/60 p-4 font-mono text-xs leading-relaxed text-ink">
+      <pre className="max-h-96 overflow-auto bg-surface-soft/60 p-4 font-mono text-xs leading-relaxed break-words text-ink">
         {code}
       </pre>
     </div>

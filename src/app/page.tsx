@@ -128,7 +128,7 @@ export default function Home() {
       : null;
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-10 px-6 py-12">
+    <main className="mx-auto flex max-w-5xl flex-col gap-8 px-6 pb-24 pt-12">
       <header className="flex flex-col gap-2">
         <h1 className="text-4xl font-light tracking-tight text-ink">SchemaBridge</h1>
         <p className="max-w-2xl text-sm leading-relaxed text-muted">
@@ -180,7 +180,13 @@ export default function Home() {
             onClick={runPipeline}
             disabled={!canRun}
             aria-busy={running}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-border-soft hover:text-ink disabled:cursor-not-allowed disabled:bg-border-soft disabled:text-muted"
+            className={[
+              "inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+              done
+                ? "border border-hairline bg-white text-ink hover:bg-surface-soft"
+                : "bg-ink text-white hover:bg-border-soft hover:text-ink",
+              "disabled:bg-border-soft disabled:text-muted",
+            ].join(" ")}
           >
             {running ? (
               <span className="inline-flex items-center gap-2">
@@ -236,27 +242,35 @@ export default function Home() {
       {started && (
         <section aria-label="Ejecución" className="flex flex-col gap-2">
           {done ? (
-            <div className="flex items-center gap-3 rounded-full border border-mint/40 bg-mint/10 px-4 py-2">
-              <svg
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden
-                className="h-4 w-4 text-mint-deep"
-              >
-                <path d="M3 8.5l3.5 3.5L13 4.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="text-sm font-medium text-mint-deep">
-                Pipeline completado · 7/7{totalDuration ? ` · ${totalDuration}` : ""}
-              </span>
-              <details className="ml-auto">
-                <summary className="cursor-pointer text-xs text-muted">Ver log completo</summary>
-                <div className="mt-3">
-                  <Console logs={logs.map((l) => l.msg)} state="done" />
-                </div>
-              </details>
-            </div>
+            <details className="group rounded-2xl border border-hairline bg-white">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-mint" />
+                <span className="text-sm font-medium text-ink">Pipeline completado · 7/7</span>
+                {totalDuration && (
+                  <span className="font-mono text-xs tabular-nums text-muted">{totalDuration}</span>
+                )}
+                <span className="ml-auto text-xs text-muted group-open:text-ink">
+                  Ver log completo
+                </span>
+                <span
+                  aria-hidden
+                  className="text-muted-light transition-transform duration-200 motion-reduce:transition-none group-open:rotate-180"
+                >
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    className="h-3.5 w-3.5"
+                  >
+                    <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </summary>
+              <div className="px-4 pb-4">
+                <Console logs={logs.map((l) => l.msg)} state="done" />
+              </div>
+            </details>
           ) : (
             <>
               {failed && (

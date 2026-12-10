@@ -288,8 +288,8 @@ function SummaryBlock({ summary }: { summary: StepSummary }) {
 }
 
 function lineClass(line: string): string {
-  if (line.includes("[ERROR CRÍTICO]") || line.includes("[ERROR")) return "whitespace-pre-wrap text-red-600";
-  if (line.includes("Retry ") || line.includes("Reintent")) return "whitespace-pre-wrap text-muted";
-  if (line.includes("COMPLETADO CON ÉXITO")) return "whitespace-pre-wrap font-medium text-mint-deep";
-  return "whitespace-pre-wrap text-ink-soft";
+  if (line.includes("[ERROR CRÍTICO]") || line.includes("[ERROR")) return "whitespace-pre-wrap break-words text-red-600";
+  if (line.includes("Retry ") || line.includes("Reintent")) return "whitespace-pre-wrap break-words text-muted";
+  if (line.includes("COMPLETADO CON ÉXITO")) return "whitespace-pre-wrap break-words font-medium text-mint-deep";
+  return "whitespace-pre-wrap break-words text-ink-soft";
 }
