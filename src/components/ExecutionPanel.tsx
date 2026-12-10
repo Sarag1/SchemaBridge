@@ -105,8 +105,8 @@ function StepRow({
       >
         <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center">
           {state === "active" && <span className="h-2.5 w-2.5 rounded-full bg-mint animate-pulse-soft" />}
-          {state === "done" && <span className="text-sm text-mint-deep">✓</span>}
-          {state === "failed" && <span className="text-sm text-red-600">✕</span>}
+          {state === "done" && <CheckIcon className="h-4 w-4 text-mint-deep" />}
+          {state === "failed" && <XIcon className="h-4 w-4 text-red-600" />}
           {state === "pending" && <span className="h-2 w-2 rounded-full bg-hairline" />}
         </span>
         <span className="font-mono text-xs text-muted-light">{index + 1}</span>
@@ -121,8 +121,8 @@ function StepRow({
         <span className="ml-auto flex items-center gap-3">
           {duration && <span className="font-mono text-[11px] text-muted-light">{duration}</span>}
           {hasContent && (
-            <span aria-hidden className="text-xs text-muted-light">
-              {expanded ? "▲" : "▼"}
+            <span aria-hidden className="text-muted-light">
+              {expanded ? <ChevronIcon direction="up" /> : <ChevronIcon direction="down" />}
             </span>
           )}
         </span>
@@ -145,6 +145,37 @@ function StepRow({
         </div>
       )}
     </div>
+  );
+}
+
+function CheckIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className={className}>
+      <path d="M3 8.5l3.5 3.5L13 4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function XIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className={className}>
+      <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ direction }: { direction: "up" | "down" }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden
+      className={`h-3.5 w-3.5 ${direction === "up" ? "rotate-180" : ""}`}
+    >
+      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

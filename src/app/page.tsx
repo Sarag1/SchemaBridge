@@ -207,7 +207,16 @@ export default function Home() {
         <section aria-label="Ejecución" className="flex flex-col gap-4">
           {done ? (
             <div className="flex items-center gap-3 rounded-full border border-mint/40 bg-mint/10 px-4 py-2">
-              <span aria-hidden className="text-sm text-mint-deep">✓</span>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden
+                className="h-4 w-4 text-mint-deep"
+              >
+                <path d="M3 8.5l3.5 3.5L13 4.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
               <span className="text-sm font-medium text-mint-deep">
                 Pipeline completado · 7/7{totalDuration ? ` · ${totalDuration}` : ""}
               </span>
