@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Console } from "@/components/Console";
 import { Editor } from "@/components/Editor";
-import { ExecutionPanel } from "@/components/ExecutionPanel";
+import { ExecutionPanel, ProgressRing } from "@/components/ExecutionPanel";
 import {
   PHASES,
   derivePhase,
@@ -180,9 +180,34 @@ export default function Home() {
             onClick={runPipeline}
             disabled={!canRun}
             aria-busy={running}
-            className="h-11 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-border-soft hover:text-ink disabled:cursor-not-allowed disabled:bg-border-soft disabled:text-muted"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-border-soft hover:text-ink disabled:cursor-not-allowed disabled:bg-border-soft disabled:text-muted"
           >
-            {running ? `Ejecutando… (paso ${Math.min(phase + 1, 7)} de 7)` : "Ejecutar pipeline políglota"}
+            {running ? (
+              <span className="inline-flex items-center gap-2 text-ink">
+                <ProgressRing completed={phase} total={PHASES.length} status="running" />
+                <span aria-hidden className="font-mono text-xs tabular-nums">
+                  {phase}/{PHASES.length}
+                </span>
+                <span className="sr-only">
+                  Ejecutando pipeline, {phase} de {PHASES.length} pasos completados
+                </span>
+              </span>
+            ) : (
+              <>
+                {failed && (
+                  <>
+                    <ProgressRing completed={phase} total={PHASES.length} status="failed" />
+                    <span aria-hidden className="font-mono text-xs tabular-nums">
+                      {phase}/{PHASES.length}
+                    </span>
+                    <span className="sr-only">
+                      Falló con {phase} de {PHASES.length} pasos completados.
+                    </span>
+                  </>
+                )}
+                Ejecutar pipeline políglota
+              </>
+            )}
           </button>
         </div>
       </section>
@@ -209,7 +234,7 @@ export default function Home() {
       )}
 
       {started && (
-        <section aria-label="Ejecución" className="flex flex-col gap-4">
+        <section aria-label="Ejecución" className="flex flex-col gap-2">
           {done ? (
             <div className="flex items-center gap-3 rounded-full border border-mint/40 bg-mint/10 px-4 py-2">
               <svg
@@ -235,7 +260,7 @@ export default function Home() {
           ) : (
             <>
               {failed && (
-                <div className="flex flex-col gap-2 rounded-xl border border-red-600/40 p-4" role="alert">
+                <div className="flex flex-col gap-2 rounded-xl border border-red-600/40 px-4 py-3" role="alert">
                   <p className="text-sm font-medium text-red-700">
                     Falló en el paso {Math.min(phase + 1, 7)} de 7 ·{" "}
                     {PHASES[Math.min(phase, PHASES.length - 1)]}

@@ -49,6 +49,30 @@ body {
   .animate-pulse-soft { animation: none; }
 }
 
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--color-hairline) 30%,
+    #ffffff 50%,
+    var(--color-hairline) 70%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background-image: none;
+    background-color: var(--color-hairline);
+  }
+}
+
 @keyframes fade-in-up {
   from {
     opacity: 0;

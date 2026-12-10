@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   PHASES,
   formatDuration,
@@ -86,13 +86,16 @@ function StepRow({
 }) {
   const streamEndRef = useRef<HTMLDivElement>(null);
 
+  const bodyId = useId();
+
   useEffect(() => {
-    if (state === "active") {
+    if (state === "active" && expanded) {
       streamEndRef.current?.scrollIntoView({ block: "nearest" });
     }
-  }, [lines.length, state]);
+  }, [lines.length, state, expanded]);
 
   const hasContent = lines.length > 0 || state !== "pending";
+  const showBody = expanded && hasContent;
 
   return (
     <div
@@ -105,8 +108,13 @@ function StepRow({
       <button
         type="button"
         onClick={hasContent ? onToggle : undefined}
-        aria-expanded={expanded}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+        aria-expanded={hasContent ? expanded : undefined}
+        aria-controls={hasContent ? bodyId : undefined}
+        className={[
+          "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors",
+          showBody ? "rounded-t-[11px]" : "rounded-[11px]",
+          hasContent ? "cursor-pointer hover:bg-surface-soft" : "cursor-default",
+        ].join(" ")}
       >
         <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center">
           {state === "active" && <span className="h-2.5 w-2.5 rounded-full bg-mint animate-pulse-soft" />}
@@ -128,27 +136,38 @@ function StepRow({
           {duration && <span className="font-mono text-[11px] text-muted-light">{duration}</span>}
           {hasContent && (
             <span aria-hidden className="text-muted-light">
-              {expanded ? <ChevronIcon direction="up" /> : <ChevronIcon direction="down" />}
+              <ChevronIcon direction={expanded ? "up" : "down"} />
             </span>
           )}
         </span>
       </button>
 
-      {expanded && hasContent && (
-        <div className="border-t border-hairline px-4 py-3">
-          {summary && <SummaryBlock summary={summary} />}
-          {lines.length === 0 ? (
-            <p className="font-mono text-xs text-muted-light">Esperando actividad…</p>
-          ) : (
-            <div className="flex max-h-56 flex-col gap-1 overflow-y-auto font-mono text-xs leading-relaxed">
-              {lines.map((line, i) => (
-                <p key={i} className={`animate-fade-in-up ${lineClass(line.msg)}`}>
-                  {line.msg}
-                </p>
-              ))}
-              <div ref={streamEndRef} />
+      {hasContent && (
+        <div
+          id={bodyId}
+          inert={!showBody}
+          className={[
+            "grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none",
+            showBody ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          ].join(" ")}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="flex flex-col gap-3 border-t border-hairline px-4 py-3">
+              {summary ? <SummaryBlock summary={summary} /> : state === "active" && <SummarySkeleton />}
+              {lines.length === 0 ? (
+                <p className="font-mono text-xs text-muted-light">Esperando actividad…</p>
+              ) : (
+                <div className="flex max-h-56 flex-col gap-1 overflow-y-auto font-mono text-xs leading-relaxed">
+                  {lines.map((line, i) => (
+                    <p key={i} className={`animate-fade-in-up ${lineClass(line.msg)}`}>
+                      {line.msg}
+                    </p>
+                  ))}
+                  <div ref={streamEndRef} />
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       )}
     </div>
@@ -179,16 +198,74 @@ function ChevronIcon({ direction }: { direction: "up" | "down" }) {
       stroke="currentColor"
       strokeWidth="1.5"
       aria-hidden
-      className={`h-3.5 w-3.5 ${direction === "up" ? "rotate-180" : ""}`}
+      className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${direction === "up" ? "rotate-180" : ""}`}
     >
       <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
 
+const MIN_RING_FRACTION = 0.08;
+
+export function ProgressRing({
+  completed,
+  total,
+  status,
+}: {
+  completed: number;
+  total: number;
+  status: "running" | "failed";
+}) {
+  const fraction = Math.min(Math.max(completed / total, MIN_RING_FRACTION), 1);
+
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      strokeWidth="2.5"
+      aria-hidden
+      className={[
+        "h-5 w-5 shrink-0",
+        status === "failed" ? "text-red-400" : "animate-spin text-ink motion-reduce:animate-none",
+      ].join(" ")}
+    >
+      <circle cx="10" cy="10" r="8" stroke="currentColor" strokeOpacity="0.25" />
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        stroke="currentColor"
+        strokeLinecap="round"
+        pathLength="100"
+        strokeDasharray="100"
+        strokeDashoffset={100 - fraction * 100}
+        transform="rotate(-90 10 10)"
+        className="transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none"
+      />
+    </svg>
+  );
+}
+
+function SummarySkeleton() {
+  return (
+    <div role="status" className="animate-fade-in-up rounded-lg bg-surface-soft/60 p-3">
+      <span className="sr-only">Generando resumen del paso</span>
+      <div aria-hidden className="flex flex-col gap-2">
+        <div className="skeleton-shimmer h-3 w-2/3 rounded-full" />
+        <div className="skeleton-shimmer h-3 w-1/2 rounded-full" />
+        <div className="mt-1 flex flex-wrap gap-2">
+          <div className="h-6 w-20 animate-pulse-soft rounded-full bg-hairline" />
+          <div className="h-6 w-14 animate-pulse-soft rounded-full bg-hairline [animation-delay:150ms]" />
+          <div className="h-6 w-24 animate-pulse-soft rounded-full bg-hairline [animation-delay:300ms]" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SummaryBlock({ summary }: { summary: StepSummary }) {
   return (
-    <div className="mb-3 rounded-lg bg-surface-soft/60 p-3">
+    <div className="animate-fade-in-up rounded-lg bg-surface-soft/60 p-3">
       <p className="text-xs font-medium text-ink">{summary.headline}</p>
       {summary.items.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
