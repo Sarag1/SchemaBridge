@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { runPipeline } from "@/lib/pipeline/run";
 
-export const runtime = "nodejs";
 export const maxDuration = 300;
 
 interface PipelineRequest {
