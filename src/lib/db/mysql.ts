@@ -12,6 +12,7 @@ function connect(multipleStatements = true): Promise<mysql.Connection> {
     password: CFG.password,
     database: CFG.database,
     multipleStatements,
+    allowPublicKeyRetrieval: true,
   });
 }
 

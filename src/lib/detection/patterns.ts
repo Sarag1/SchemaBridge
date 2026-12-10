@@ -37,7 +37,7 @@ export const POSTGRES_PATTERNS: WeightedPattern[] = [
   { regex: /\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY\b/, weight: 1, label: "GENERATED AS IDENTITY" },
 ];
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
+export const GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 export const SQL_CONFIG: Record<
   Dialect,

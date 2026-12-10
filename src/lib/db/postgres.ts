@@ -26,7 +26,7 @@ async function withClient<T>(database: string, fn: (client: Client) => Promise<T
 /** Validates statements inside a transaction and rolls back: sandbox stays clean. */
 export async function validateInPostgres(statements: string[]): Promise<{ ok: boolean; error?: string }> {
   try {
-    return await withClient("postgres", async (client) => {
+    return await withClient(SQL_CONFIG.postgres.database, async (client) => {
       try {
         await client.query("BEGIN");
         await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
@@ -47,13 +47,13 @@ export async function validateInPostgres(statements: string[]): Promise<{ ok: bo
 
 /** Drops and recreates the public schema so each run starts from zero. */
 export async function resetPostgres(): Promise<void> {
-  await withClient("postgres", async (client) => {
+  await withClient(SQL_CONFIG.postgres.database, async (client) => {
     await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   });
 }
 
 export async function executePostgres(statements: string[]): Promise<void> {
-  await withClient("postgres", async (client) => {
+  await withClient(SQL_CONFIG.postgres.database, async (client) => {
     await client.query("BEGIN");
     try {
       for (const stmt of statements) {
@@ -68,7 +68,7 @@ export async function executePostgres(statements: string[]): Promise<void> {
 }
 
 export async function inspectPostgres(): Promise<SchemaInfo> {
-  return withClient("postgres", async (client) => {
+  return withClient(SQL_CONFIG.postgres.database, async (client) => {
     const schema: SchemaInfo = { tables: {}, relations: [], routines: [] };
 
     const columns = await client.query<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(`
@@ -122,7 +122,7 @@ export async function inspectPostgres(): Promise<SchemaInfo> {
 }
 
 export async function runPostgresQueries(queries: string[]): Promise<QueryResult[]> {
-  return withClient("postgres", async (client) => {
+  return withClient(SQL_CONFIG.postgres.database, async (client) => {
     const results: QueryResult[] = [];
     for (const query of queries) {
       try {
@@ -137,7 +137,7 @@ export async function runPostgresQueries(queries: string[]): Promise<QueryResult
 }
 
 export async function fetchPostgresData(tables: string[]): Promise<Record<string, Record<string, SqlValue>[]>> {
-  return withClient("postgres", async (client) => {
+  return withClient(SQL_CONFIG.postgres.database, async (client) => {
     const data: Record<string, Record<string, SqlValue>[]> = {};
     for (const table of tables) {
       const res = await client.query(`SELECT * FROM ${table};`);
@@ -148,7 +148,7 @@ export async function fetchPostgresData(tables: string[]): Promise<Record<string
 }
 
 export async function countPostgresRows(table: string): Promise<number> {
-  return withClient("postgres", async (client) => {
+  return withClient(SQL_CONFIG.postgres.database, async (client) => {
     const res = await client.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${table};`);
     return res.rows[0]?.n ?? 0;
   });

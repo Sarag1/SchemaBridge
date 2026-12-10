@@ -18,16 +18,10 @@ export interface CorrectionOutcome {
 async function staticHint(sql: string, dialect: Dialect): Promise<string | null> {
   const { Parser } = await import("node-sql-parser");
   const parser = new Parser();
-  const validator = parser as unknown as {
-    validate: (sql: string, opt: { database: string }) => unknown[];
-  };
   for (const statement of splitStatements(sql, dialect)) {
     if (isProcedureOrFunction(statement)) continue;
     try {
-      const errors = validator.validate(statement, { database: dialect === "mysql" ? "MySQL" : "PostgresSQL" });
-      if (errors && errors.length > 0) {
-        return `[static] ${JSON.stringify(errors[0])}`;
-      }
+      parser.astify(statement, { database: dialect === "mysql" ? "MySQL" : "PostgreSQL" });
     } catch (err) {
       return `[static] ${(err as Error).message}`;
     }

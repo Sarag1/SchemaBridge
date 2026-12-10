@@ -44,6 +44,7 @@ ${JSON.stringify(sqlQueries, null, 2)}`;
 
   const collectionCounts: Record<string, number> = {};
   await withMongo(async (db) => {
+    await db.dropDatabase();
     for (const [name, documents] of Object.entries(plan.colecciones ?? {})) {
       const collection = db.collection(name);
       await collection.drop().catch(() => undefined);

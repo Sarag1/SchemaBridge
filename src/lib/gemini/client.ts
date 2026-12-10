@@ -53,6 +53,7 @@ export async function assertSqlEngineUp(dialect: Dialect): Promise<void> {
     conn = await mysql.createConnection({
       host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password,
       connectTimeout: 3000,
+      allowPublicKeyRetrieval: true,
     });
   } catch (err) {
     throw new Error(`Cannot reach MySQL on ${cfg.host}:${cfg.port}. ${hint} Detail: ${(err as Error).message}`);
