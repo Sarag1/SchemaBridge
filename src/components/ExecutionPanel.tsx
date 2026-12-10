@@ -104,12 +104,10 @@ function StepRow({
         className="flex w-full items-center gap-3 px-4 py-3 text-left"
       >
         <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center">
-          {state === "active" && (
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-hairline border-t-ink" />
-          )}
+          {state === "active" && <span className="h-2.5 w-2.5 rounded-full bg-mint animate-pulse-soft" />}
           {state === "done" && <span className="text-sm text-mint-deep">✓</span>}
           {state === "failed" && <span className="text-sm text-red-600">✕</span>}
-          {state === "pending" && <span className="h-2.5 w-2.5 rounded-full bg-hairline" />}
+          {state === "pending" && <span className="h-2 w-2 rounded-full bg-hairline" />}
         </span>
         <span className="font-mono text-xs text-muted-light">{index + 1}</span>
         <span
