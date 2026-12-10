@@ -1,6 +1,12 @@
-import { Client } from "pg";
+import { types, Client } from "pg";
 import { SQL_CONFIG } from "@/lib/detection/patterns";
+import { quoteIdent } from "@/lib/db/ident";
 import type { QueryResult, SchemaInfo, SqlValue } from "@/types/pipeline";
+
+// DATE (1082) and TIMESTAMP (1114) keep their textual form: parsing them into
+// local-time Dates shifts the value by the machine timezone when serialized.
+types.setTypeParser(1082, (v) => v);
+types.setTypeParser(1114, (v) => v);
 
 function connect(database?: string): Client {
   const cfg = SQL_CONFIG.postgres;
@@ -72,10 +78,13 @@ export async function inspectPostgres(): Promise<SchemaInfo> {
     const schema: SchemaInfo = { tables: {}, relations: [], routines: [] };
 
     const columns = await client.query<{ table_name: string; column_name: string; data_type: string; is_nullable: string }>(`
-      SELECT table_name, column_name, data_type, is_nullable
-      FROM information_schema.columns
-      WHERE table_schema = 'public'
-      ORDER BY table_name, ordinal_position;
+      SELECT c.table_name, c.column_name, c.data_type, c.is_nullable
+      FROM information_schema.columns c
+      JOIN information_schema.tables t
+        ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+       AND t.table_type = 'BASE TABLE'
+      WHERE c.table_schema = 'public'
+      ORDER BY c.table_name, c.ordinal_position;
     `);
     for (const row of columns.rows) {
       const table = schema.tables[row.table_name] ?? { columns: [], primaryKeys: [] };
@@ -102,6 +111,7 @@ export async function inspectPostgres(): Promise<SchemaInfo> {
       FROM information_schema.table_constraints AS tc
       JOIN information_schema.key_column_usage AS kcu
         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+       AND tc.table_name = kcu.table_name
       JOIN information_schema.constraint_column_usage AS ccu
         ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
       WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public';
@@ -140,7 +150,7 @@ export async function fetchPostgresData(tables: string[]): Promise<Record<string
   return withClient(SQL_CONFIG.postgres.database, async (client) => {
     const data: Record<string, Record<string, SqlValue>[]> = {};
     for (const table of tables) {
-      const res = await client.query(`SELECT * FROM ${table};`);
+      const res = await client.query(`SELECT * FROM ${quoteIdent("postgres", table)};`);
       data[table] = res.rows as Record<string, SqlValue>[];
     }
     return data;
@@ -149,7 +159,23 @@ export async function fetchPostgresData(tables: string[]): Promise<Record<string
 
 export async function countPostgresRows(table: string): Promise<number> {
   return withClient(SQL_CONFIG.postgres.database, async (client) => {
-    const res = await client.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${table};`);
+    const res = await client.query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM ${quoteIdent("postgres", table)};`);
     return res.rows[0]?.n ?? 0;
+  });
+}
+
+/** Empties every table so a population retry starts from exact zero rows.
+ * FK checks are suspended because tables are cleared in bulk. */
+export async function clearPostgresTables(tables: string[]): Promise<void> {
+  if (tables.length === 0) return;
+  await withClient(SQL_CONFIG.postgres.database, async (client) => {
+    await client.query("SET session_replication_role = replica;");
+    try {
+      for (const table of [...tables].reverse()) {
+        await client.query(`DELETE FROM ${quoteIdent("postgres", table)};`);
+      }
+    } finally {
+      await client.query("SET session_replication_role = DEFAULT;");
+    }
   });
 }

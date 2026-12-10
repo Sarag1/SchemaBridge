@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitStatements, isProcedureOrFunction, isQueryOrCall } from "@/lib/detection/splitter";
+import { splitStatements, isProcedureOrFunction, isQueryOrCall, isSandboxRedirect } from "@/lib/detection/splitter";
 
 const PG_FUNCTION = `
 CREATE OR REPLACE PROCEDURE aprobar(p_id INT)
@@ -60,6 +60,48 @@ describe("splitStatements (mysql)", () => {
     const statements = splitStatements("CREATE TABLE a (id INT);\nINSERT INTO a VALUES (1);", "mysql");
     expect(statements).toHaveLength(2);
   });
+
+  it("does not split on semicolons inside string literals", () => {
+    expect(splitStatements("SELECT ';'; SELECT 2;", "mysql")).toEqual(["SELECT ';'", "SELECT 2"]);
+  });
+
+  it("keeps a semicolon delimiter inside a DELIMITER block separate from literals", () => {
+    const statements = splitStatements("INSERT INTO t VALUES ('a;b'); SELECT 2;", "mysql");
+    expect(statements).toEqual(["INSERT INTO t VALUES ('a;b')", "SELECT 2"]);
+  });
+
+  it("does not treat a comment as the start of a DELIMITER directive", () => {
+    const statements = splitStatements("CREATE TABLE t (id INT); -- uses ; inside\nSELECT 1;", "mysql");
+    expect(statements).toEqual(["CREATE TABLE t (id INT)", "-- uses ; inside\nSELECT 1"]);
+  });
+});
+
+describe("splitStatements (postgres, comments keep tokens apart)", () => {
+  it("replaces a block comment with a space so tokens do not merge", () => {
+    expect(splitStatements("SELECT/* hint */1;", "postgres")).toEqual(["SELECT 1"]);
+  });
+
+  it("replaces a line comment with a space", () => {
+    expect(splitStatements("SELECT--hint\n1;", "postgres")).toEqual(["SELECT 1"]);
+  });
+});
+
+describe("sandbox redirect classifier", () => {
+  it("flags MySQL USE and CREATE/DROP DATABASE statements", () => {
+    expect(isSandboxRedirect("USE tienda;", "mysql")).toBe(true);
+    expect(isSandboxRedirect("CREATE DATABASE tienda;", "mysql")).toBe(true);
+    expect(isSandboxRedirect("DROP SCHEMA tienda;", "mysql")).toBe(true);
+    expect(isSandboxRedirect("-- elegimos base\nUSE tienda;", "mysql")).toBe(true);
+    expect(isSandboxRedirect("CREATE TABLE tienda (id INT);", "mysql")).toBe(false);
+    expect(isSandboxRedirect("SELECT 'USE tienda;';", "mysql")).toBe(false);
+  });
+
+  it("flags PostgreSQL CREATE/DROP DATABASE and the \\c meta-command", () => {
+    expect(isSandboxRedirect("CREATE DATABASE tienda;", "postgres")).toBe(true);
+    expect(isSandboxRedirect("DROP DATABASE tienda;", "postgres")).toBe(true);
+    expect(isSandboxRedirect("\\c tienda", "postgres")).toBe(true);
+    expect(isSandboxRedirect("CREATE TABLE tienda (id SERIAL);", "postgres")).toBe(false);
+  });
 });
 
 describe("statement classifiers", () => {
@@ -75,5 +117,11 @@ describe("statement classifiers", () => {
     expect(isQueryOrCall("CALL p(1)")).toBe(true);
     expect(isQueryOrCall("SHOW TABLES")).toBe(true);
     expect(isQueryOrCall("CREATE TABLE t (id INT)")).toBe(false);
+  });
+
+  it("classifies queries that carry leading comments", () => {
+    expect(isQueryOrCall("-- consulta de ventas\nSELECT COUNT(*) FROM pedidos;")).toBe(true);
+    expect(isQueryOrCall("/* bloque */ CALL total_pedidos();")).toBe(true);
+    expect(isQueryOrCall("-- solo un comentario")).toBe(false);
   });
 });

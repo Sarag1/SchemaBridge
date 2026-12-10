@@ -1,5 +1,6 @@
 import mysql from "mysql2/promise";
 import { SQL_CONFIG } from "@/lib/detection/patterns";
+import { quoteIdent } from "@/lib/db/ident";
 import type { QueryResult, SchemaInfo, SqlValue } from "@/types/pipeline";
 
 const CFG = SQL_CONFIG.mysql;
@@ -13,6 +14,9 @@ function connect(multipleStatements = true): Promise<mysql.Connection> {
     database: CFG.database,
     multipleStatements,
     allowPublicKeyRetrieval: true,
+    // DATE/DATETIME/TIMESTAMP stay as strings: converting them to local-time
+    // Dates shifts the value by the machine timezone when serialized.
+    dateStrings: true,
   });
 }
 
@@ -67,17 +71,37 @@ export async function executeMysql(statements: string[]): Promise<void> {
   });
 }
 
+/** DML variant: a failed attempt leaves no rows behind, like the Postgres path. */
+export async function executeMysqlTransaction(statements: string[]): Promise<void> {
+  await withConnection(async (conn) => {
+    await conn.query(`USE ${CFG.database};`);
+    await conn.beginTransaction();
+    try {
+      for (const stmt of statements) {
+        await conn.query(stmt);
+      }
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback().catch(() => undefined);
+      throw err;
+    }
+  });
+}
+
 export async function inspectMysql(): Promise<SchemaInfo> {
   return withConnection(async (conn) => {
     const schema: SchemaInfo = { tables: {}, relations: [], routines: [] };
     const db = CFG.database;
 
     const [columns] = await conn.query<mysql.RowDataPacket[]>(
-      `SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name, DATA_TYPE AS data_type,
-              IS_NULLABLE AS is_nullable, COLUMN_KEY AS column_key
-       FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = ?
-       ORDER BY TABLE_NAME, ORDINAL_POSITION;`,
+      `SELECT c.TABLE_NAME AS table_name, c.COLUMN_NAME AS column_name, c.DATA_TYPE AS data_type,
+              c.IS_NULLABLE AS is_nullable, c.COLUMN_KEY AS column_key
+       FROM information_schema.COLUMNS c
+       JOIN information_schema.TABLES t
+         ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+        AND t.TABLE_TYPE = 'BASE TABLE'
+       WHERE c.TABLE_SCHEMA = ?
+       ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION;`,
       [db],
     );
     for (const row of columns) {
@@ -138,7 +162,7 @@ export async function fetchMysqlData(tables: string[]): Promise<Record<string, R
     await conn.query(`USE ${CFG.database};`);
     const data: Record<string, Record<string, SqlValue>[]> = {};
     for (const table of tables) {
-      const [rows] = await conn.query(`SELECT * FROM ${table};`);
+      const [rows] = await conn.query(`SELECT * FROM ${quoteIdent("mysql", table)};`);
       data[table] = (rows as mysql.RowDataPacket[]).map((row) => {
         const clean: Record<string, SqlValue> = {};
         for (const [key, value] of Object.entries(row)) {
@@ -154,7 +178,26 @@ export async function fetchMysqlData(tables: string[]): Promise<Record<string, R
 export async function countMysqlRows(table: string): Promise<number> {
   return withConnection(async (conn) => {
     await conn.query(`USE ${CFG.database};`);
-    const [rows] = await conn.query<mysql.RowDataPacket[]>(`SELECT COUNT(*) AS n FROM ${table};`);
+    const [rows] = await conn.query<mysql.RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM ${quoteIdent("mysql", table)};`,
+    );
     return Number(rows[0]?.n ?? 0);
+  });
+}
+
+/** Empties every table so a population retry starts from exact zero rows.
+ * FK checks are suspended because tables are cleared in bulk. */
+export async function clearMysqlTables(tables: string[]): Promise<void> {
+  if (tables.length === 0) return;
+  await withConnection(async (conn) => {
+    await conn.query(`USE ${CFG.database};`);
+    await conn.query("SET FOREIGN_KEY_CHECKS = 0;");
+    try {
+      for (const table of [...tables].reverse()) {
+        await conn.query(`DELETE FROM ${quoteIdent("mysql", table)};`);
+      }
+    } finally {
+      await conn.query("SET FOREIGN_KEY_CHECKS = 1;");
+    }
   });
 }

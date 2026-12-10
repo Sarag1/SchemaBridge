@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: secret
       POSTGRES_DB: sandbox
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U admin -d sandbox"]
       interval: 5s
@@ -21,7 +21,7 @@ services:
       MYSQL_ROOT_PASSWORD: secret
       MYSQL_DATABASE: sandbox
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -prootpass=secret"]
       interval: 5s
@@ -32,7 +32,7 @@ services:
     image: mongo:7
     container_name: mongo_destino
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"]
       interval: 5s
@@ -46,7 +46,7 @@ services:
       MAX_HEAP_SIZE: 512M
       HEAP_NEWSIZE: 128M
     ports:
-      - "9042:9042"
+      - "127.0.0.1:9042:9042"
     healthcheck:
       test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces'"]
       interval: 10s
@@ -61,8 +61,8 @@ services:
       NEO4J_AUTH: neo4j/secret123
       NEO4J_PLUGINS: '["apoc"]'
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     healthcheck:
       test: ["CMD-SHELL", "cypher-shell -u neo4j -p secret123 'RETURN 1 AS ok'"]
       interval: 10s

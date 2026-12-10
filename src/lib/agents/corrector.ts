@@ -1,5 +1,5 @@
 import type { GoogleGenAI } from "@google/genai";
-import { isProcedureOrFunction, splitStatements } from "@/lib/detection/splitter";
+import { isProcedureOrFunction, isSandboxRedirect, splitStatements } from "@/lib/detection/splitter";
 import { generateText } from "@/lib/gemini/client";
 import { extractCodeBlock } from "@/lib/gemini/extract";
 import { validateInMysql } from "@/lib/db/mysql";
@@ -32,7 +32,7 @@ async function staticHint(sql: string, dialect: Dialect): Promise<string | null>
 }
 
 export async function validateInDocker(sql: string, dialect: Dialect): Promise<{ ok: boolean; error?: string }> {
-  const statements = splitStatements(sql, dialect);
+  const statements = splitStatements(sql, dialect).filter((s) => !isSandboxRedirect(s, dialect));
   if (statements.length === 0) return { ok: false, error: "The script is empty." };
   return dialect === "postgres" ? validateInPostgres(statements) : validateInMysql(statements);
 }

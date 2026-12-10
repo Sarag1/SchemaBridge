@@ -1,6 +1,6 @@
 import { executeMysql, inspectMysql, resetMysql } from "@/lib/db/mysql";
 import { executePostgres, inspectPostgres, resetPostgres } from "@/lib/db/postgres";
-import { isQueryOrCall, splitStatements } from "@/lib/detection/splitter";
+import { isQueryOrCall, isSandboxRedirect, splitStatements } from "@/lib/detection/splitter";
 import type { Dialect, SchemaInfo } from "@/types/pipeline";
 
 export interface MaterializationResult {
@@ -16,7 +16,15 @@ export async function materializeAndInspect(
 ): Promise<MaterializationResult> {
   const statements = splitStatements(correctedSql, dialect);
   const userQueries = statements.filter((s) => isQueryOrCall(s));
-  const ddlStatements = statements.filter((s) => !isQueryOrCall(s));
+  const redirected = statements.filter((s) => isSandboxRedirect(s, dialect));
+  const ddlStatements = statements.filter((s) => !isQueryOrCall(s) && !isSandboxRedirect(s, dialect));
+
+  if (redirected.length > 0) {
+    log(
+      `[Fase 2] ${redirected.length} statement(s) ignored (USE / CREATE / DROP DATABASE): ` +
+      `every object is created inside the sandbox database.`,
+    );
+  }
 
   if (dialect === "postgres") {
     await resetPostgres();

@@ -37,7 +37,9 @@ export const POSTGRES_PATTERNS: WeightedPattern[] = [
   { regex: /\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY\b/, weight: 1, label: "GENERATED AS IDENTITY" },
 ];
 
-export const GEMINI_MODEL = "gemini-3.1-flash-lite";
+// gemini-3.1-flash-lite was saturating with 503 spikes; 3.5-flash-lite is the
+// same tier and responds on this key.
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export const SQL_CONFIG: Record<
   Dialect,

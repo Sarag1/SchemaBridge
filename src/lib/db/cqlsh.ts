@@ -10,17 +10,21 @@ export function runCqlsh(script: string): Promise<string> {
     child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
     child.on("error", (err) => reject(new Error(`docker exec failed: ${err.message}`)));
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       const failed =
-        code !== null && code !== 0 ||
+        (code !== null && code !== 0) ||
+        signal !== null ||
         /Exception|Syntax error|InvalidRequest/i.test(stderr) ||
         /Exception|Syntax error|InvalidRequest/i.test(stdout);
       if (failed) {
-        reject(new Error(stderr.trim() || stdout.trim() || `cqlsh exited with code ${code}`));
+        reject(new Error(stderr.trim() || stdout.trim() || `cqlsh exited with code ${code ?? signal}`));
       } else {
         resolve(stdout.trim());
       }
     });
+    // If the container dies mid-write, stdin emits EPIPE; swallow it because the
+    // close handler already rejects with the real failure.
+    child.stdin.on("error", () => {});
     child.stdin.write(script);
     child.stdin.end();
   });

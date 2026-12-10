@@ -46,7 +46,10 @@ export async function generateText(
       const response = await ai.models.generateContent({
         model: GEMINI_MODEL,
         contents: prompt,
-        config: opts.json ? { responseMimeType: "application/json" } : undefined,
+        config: {
+          ...(opts.json ? { responseMimeType: "application/json" } : {}),
+          httpOptions: { timeout: 90_000 },
+        },
       });
       return response.text ?? "";
     } catch (err) {

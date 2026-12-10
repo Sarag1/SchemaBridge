@@ -88,4 +88,17 @@ describe("detectDialect", () => {
     expect(detail.dialect).toBe("mysql");
     expect(detail.mysqlScore).toBe(detail.postgresScore);
   });
+
+  it("cleans literals before comments so comment markers inside strings cannot hide dialect signals", () => {
+    const detail = detectDialect("SELECT '#ignore'; CREATE TABLE t(id SERIAL);");
+    expect(detail.dialect).toBe("postgres");
+    expect(detail.postgresScore).toBe(5);
+    expect(detail.mysqlScore).toBe(0);
+  });
+
+  it("keeps detection signals intact when a literal contains a -- marker", () => {
+    const detail = detectDialect("INSERT INTO t VALUES ('a--b'); CREATE TABLE t2(id INT AUTO_INCREMENT);");
+    expect(detail.dialect).toBe("mysql");
+    expect(detail.mysqlFindings).toContain("AUTO_INCREMENT (+5)");
+  });
 });

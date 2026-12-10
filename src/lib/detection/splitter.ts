@@ -2,38 +2,103 @@ import type { Dialect } from "@/types/pipeline";
 
 /**
  * Splits a SQL script into statements, keeping stored procedures whole:
- * - MySQL: honors `DELIMITER //` ... `//` ... `DELIMITER ;` directives.
+ * - MySQL: char scan honoring quotes, comments and `DELIMITER //` directives.
  * - PostgreSQL: char scan honoring single quotes, line and block comments and
  *   dollar-quoted blocks ($$ ... $$ or $tag$ ... $tag$).
  */
 export function splitStatements(sql: string, dialect: Dialect): string[] {
-  if (dialect === "mysql") {
-    return splitMysql(sql);
-  }
-  return splitPostgres(sql);
+  return dialect === "mysql" ? splitMysql(sql) : splitPostgres(sql);
 }
 
 function splitMysql(sql: string): string[] {
   const statements: string[] = [];
   let delimiter = ";";
-  let buffer: string[] = [];
+  let current = "";
+  let hasContent = false;
+  const n = sql.length;
+  let i = 0;
 
-  for (const line of sql.split(/\r?\n/)) {
-    const m = /^(\s*)DELIMITER\s+(\S+)\s*$/i.exec(line);
-    if (m) {
-      delimiter = m[2];
+  const cut = () => {
+    const statement = current.trim();
+    if (statement) statements.push(statement);
+    current = "";
+    hasContent = false;
+  };
+
+  while (i < n) {
+    const ch = sql[i] as string;
+
+    if (!hasContent && /\s/.test(ch)) {
+      current += ch;
+      i += 1;
       continue;
     }
-    buffer.push(line);
-    const accumulated = buffer.join("\n").trim();
-    if (delimiter === ";" ? accumulated.endsWith(";") : accumulated.endsWith(delimiter)) {
-      const statement = accumulated.slice(0, -delimiter.length).trim();
-      if (statement) statements.push(statement);
-      buffer = [];
+
+    if (!hasContent) {
+      const directive = /^DELIMITER\s+(\S+)[ \t]*\r?(?:\n|$)/i.exec(sql.slice(i));
+      if (directive) {
+        delimiter = directive[1] as string;
+        i += directive[0].length;
+        continue;
+      }
     }
+
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      let j = i + 1;
+      while (j < n) {
+        const c = sql[j] as string;
+        if (quote !== "`" && c === "\\") {
+          j += 2;
+          continue;
+        }
+        if (c === quote) {
+          if (quote !== "`" && sql[j + 1] === quote) {
+            j += 2;
+            continue;
+          }
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      current += sql.slice(i, Math.min(j, n));
+      i = Math.min(j, n);
+      hasContent = true;
+      continue;
+    }
+
+    const isLineComment =
+      ch === "#" ||
+      (ch === "-" && sql[i + 1] === "-" && (sql[i + 2] === undefined || /[ \t\r\n]/.test(sql[i + 2])));
+    if (isLineComment) {
+      const end = sql.indexOf("\n", i);
+      const stop = end === -1 ? n : end;
+      current += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (ch === "/" && sql[i + 1] === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      const stop = end === -1 ? n : end + 2;
+      current += sql.slice(i, stop);
+      i = stop;
+      continue;
+    }
+
+    if (sql.startsWith(delimiter, i)) {
+      cut();
+      i += delimiter.length;
+      continue;
+    }
+
+    current += ch;
+    hasContent = true;
+    i += 1;
   }
 
-  const rest = buffer.join("\n").trim();
+  const rest = current.trim();
   if (rest) statements.push(rest);
   return statements;
 }
@@ -51,12 +116,14 @@ function splitPostgres(sql: string): string[] {
 
     if (!inSingleQuote && !dollarTag && sql.slice(i, i + 2) === "--") {
       const end = sql.indexOf("\n", i);
+      current.push(" ");
       i = end === -1 ? n : end + 1;
       continue;
     }
 
     if (!inSingleQuote && !dollarTag && sql.slice(i, i + 2) === "/*") {
       const end = sql.indexOf("*/", i + 2);
+      current.push(" ");
       i = end === -1 ? n : end + 2;
       continue;
     }
@@ -68,7 +135,7 @@ function splitPostgres(sql: string): string[] {
       continue;
     }
 
-    if (!inSingleQuote && ch === "$") {
+    if (!inSingleQuote && !dollarTag && ch === "$") {
       const m = /^\$[a-zA-Z_]*\$/.exec(sql.slice(i));
       if (m) {
         const tag = m[0];
@@ -104,6 +171,26 @@ export function isProcedureOrFunction(statement: string): boolean {
   return /^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|TRIGGER)\b/i.test(statement);
 }
 
+function stripLeadingComments(statement: string): string {
+  return statement.replace(
+    /^\s*(?:(?:--|#)[^\n]*\n?\s*|\/\*[\s\S]*?\*\/\s*)*/,
+    "",
+  );
+}
+
 export function isQueryOrCall(statement: string): boolean {
-  return /^\s*(?:SELECT|WITH|CALL|SHOW)\b/i.test(statement);
+  return /^(?:SELECT|WITH|CALL|SHOW)\b/i.test(stripLeadingComments(statement));
+}
+
+/**
+ * Statements that redirect the engine away from the sandbox database. They are
+ * ignored before validation/materialization so every object lands in the
+ * sandbox (MySQL `USE`, `CREATE/DROP DATABASE`) instead of an orphan database.
+ */
+export function isSandboxRedirect(statement: string, dialect: Dialect): boolean {
+  const bare = stripLeadingComments(statement);
+  if (dialect === "mysql") {
+    return /^\s*(?:USE\s|CREATE\s+(?:DATABASE|SCHEMA)\s|DROP\s+(?:DATABASE|SCHEMA)\s)/i.test(bare);
+  }
+  return /^\s*(?:(?:CREATE|DROP)\s+DATABASE\s|\\c\s)/i.test(bare);
 }

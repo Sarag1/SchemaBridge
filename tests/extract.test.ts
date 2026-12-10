@@ -10,6 +10,21 @@ describe("extractCodeBlock", () => {
   it("returns the raw text when there is no fence", () => {
     expect(extractCodeBlock("CREATE TABLE t (id INT);")).toBe("CREATE TABLE t (id INT);");
   });
+
+  it("prefers the fence matching the requested language over a prose fence", () => {
+    const text = "Explanation:\n```text\nhello\n```\nHere you go:\n```sql\nSELECT 1;\n```";
+    expect(extractCodeBlock(text, "sql")).toBe("SELECT 1;");
+  });
+
+  it("accepts dialect fence tags when sql is requested", () => {
+    const text = "```postgresql\nSELECT 1;\n```";
+    expect(extractCodeBlock(text, "sql")).toBe("SELECT 1;");
+  });
+
+  it("falls back to the first fence when no language is requested", () => {
+    const text = "```text\nhello\n```\n```sql\nSELECT 1;\n```";
+    expect(extractCodeBlock(text)).toBe("hello");
+  });
 });
 
 describe("extractJson", () => {
