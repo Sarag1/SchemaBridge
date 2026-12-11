@@ -1,7 +1,7 @@
 # Informe técnico — SchemaBridge: persistencia políglota con agentes IA
 
 **Curso:** Bases de Datos II · **Docente:** Manolo Pajaro Borras
-**Autor:** [completa tu nombre aquí]
+**Autor:** Diego Andres Mendoza Campo
 **Repositorio:** github.com/Sarag1/SchemaBridge (rama `develop`)
 **Fecha:** diciembre de 2026
 
